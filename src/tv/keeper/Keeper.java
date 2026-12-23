@@ -36,7 +36,30 @@ public class Keeper extends BroadcastReceiver {
     static final long[] BOOT_DELAYS_MS = {15_000, 45_000, 90_000, 180_000, 300_000, 600_000};
     static final long PERIODIC_MS = 15 * 60_000;
 
-    /** Apps the firmware keeps re-enabling; TV Keeper disables them again after boot. */
+    /** CVTE TV (the parents' TV): the firmware's own TV API app is there. Other TVs (e.g. Mi TV) skip the CVTE fixes. */
+    static boolean cvte(Context ctx) { return installed(ctx, "com.cvte.tv.api.impl"); }
+
+    /**
+     * Apps to keep disabled. CVTE: the list below (the firmware keeps re-enabling them). Other TVs: none unless set with
+     * adb shell am broadcast -n tv.keeper/.Keeper -a tv.keeper.KEEP_DISABLED --es list pkg1,pkg2  (empty list = none).
+     * Never Google Play services / Chromecast on a certified TV (Mi TV): its casting and Play need them.
+     */
+    static java.util.List<String> keepDisabled(Context ctx) {
+        if (cvte(ctx)) return new java.util.ArrayList<>(java.util.Arrays.asList(KEEP_DISABLED));
+        java.util.List<String> l = new java.util.ArrayList<>();
+        for (String p : sp(ctx).getString("keepDisabled", "").split(",")) if (!p.trim().isEmpty()) l.add(p.trim());
+        return l;
+    }
+    /**
+     * Tailscale only while Jellyfin is used (owner's choice for the CVTE TV), or left alone (default on other TVs, where
+     * it may be the way in for remote help): adb shell am broadcast -n tv.keeper/.Keeper -a tv.keeper.TS_MODE --es mode jellyfin|always
+     */
+    static boolean tsFollowsJellyfin(Context ctx) {
+        String m = sp(ctx).getString("tsMode", "");
+        return m.isEmpty() ? cvte(ctx) : "jellyfin".equals(m);
+    }
+
+    /** CVTE: apps the firmware keeps re-enabling; TV Keeper disables them again after boot. */
     static final String[] KEEP_DISABLED = {
             "com.maxhub.screenshare.server.tv", // MHshare (tried as the Cast switch 2026-12-23: Miracast needs its own phone app -> owner: off)
             "com.mediatek.androidbox",          // Kindlink
@@ -74,9 +97,16 @@ public class Keeper extends BroadcastReceiver {
     public void onReceive(final Context ctx, Intent intent) {
         String action = intent.getAction();
         fix(ctx); // always restore Key Mapper first (firmware force-stops it on standby)
+        if ("tv.keeper.KEEP_DISABLED".equals(action) || "tv.keeper.TS_MODE".equals(action)) { // settings for non-CVTE TVs
+            if ("tv.keeper.TS_MODE".equals(action)) sp(ctx).edit().putString("tsMode", intent.getStringExtra("mode") == null ? "" : intent.getStringExtra("mode")).apply();
+            else sp(ctx).edit().putString("keepDisabled", (intent.getStringExtra("list") == null ? "" : intent.getStringExtra("list"))).apply();
+            Log.i(TAG, "settings: keepDisabled=" + keepDisabled(ctx) + " tailscaleFollowsJellyfin=" + tsFollowsJellyfin(ctx));
+            maintain(ctx, goAsync(), false, false);
+            return;
+        }
         if ("tv.keeper.JELLYFIN".equals(action)) { // Jellyfin is on screen (from the photo frame's watcher)
             sp(ctx).edit().putLong("jfLast", System.currentTimeMillis()).putBoolean("tsOff", false).apply();
-            ensureTailscale(ctx);
+            if (tsFollowsJellyfin(ctx)) ensureTailscale(ctx);
             Log.i(TAG, "Jellyfin on screen: Tailscale on");
             exitSoon();
             return;
@@ -139,6 +169,7 @@ public class Keeper extends BroadcastReceiver {
             String next = cur;
             for (String svc : new String[]{SERVICE, WATCH_SERVICE}) {
                 if (svc == WATCH_SERVICE && !installed(ctx, "tv.keeper.saver")) continue;
+                if (svc == SERVICE && !installed(ctx, "io.github.sds100.keymapper")) continue;
                 if (!next.contains(svc)) next = next.isEmpty() ? svc : next + ":" + svc;
             }
             if (!next.equals(cur)) {
@@ -149,7 +180,7 @@ public class Keeper extends BroadcastReceiver {
                 Settings.Secure.putInt(cr, Settings.Secure.ACCESSIBILITY_ENABLED, 1);
             }
             // Tailscale now follows Jellyfin, so it must not be Android's always-on VPN any more.
-            if (TAILSCALE.equals(Settings.Secure.getString(cr, "always_on_vpn_app"))) {
+            if (tsFollowsJellyfin(ctx) && TAILSCALE.equals(Settings.Secure.getString(cr, "always_on_vpn_app"))) {
                 Settings.Secure.putString(cr, "always_on_vpn_app", null);
                 Log.i(TAG, "always-on VPN cleared (Tailscale follows Jellyfin)");
             }
@@ -266,7 +297,7 @@ public class Keeper extends BroadcastReceiver {
         final android.content.SharedPreferences sp = sp(ctx);
         final StringBuilder cmd = new StringBuilder();
         android.content.pm.PackageManager pm = ctx.getPackageManager();
-        java.util.List<String> off = new java.util.ArrayList<>(java.util.Arrays.asList(KEEP_DISABLED));
+        java.util.List<String> off = keepDisabled(ctx);
         if (!sp.getBoolean("castOn", false)) off.add(AIRPLAY);
         for (String p : off) {
             try {
@@ -298,6 +329,8 @@ public class Keeper extends BroadcastReceiver {
                         boolean casting = top.contains(AIRPLAY) || playing(st, AIRPLAY);
                         if (top.contains(JELLYFIN) || playing(st, JELLYFIN)) {
                             sp.edit().putLong("jfLast", now).putBoolean("tsOff", false).apply();
+                        } else if (!tsFollowsJellyfin(ctx)) {
+                            // other TVs: Tailscale is left as it is
                         } else if (casting && !sp.getBoolean("tsOff", false) && now - sp.getLong("jfLast", 0) > TS_GRACE_MS) {
                             Log.i(TAG, "AirPlay in use: Tailscale stays on until casting is over");
                         } else if (!sp.getBoolean("tsOff", false) && now - sp.getLong("jfLast", 0) > TS_GRACE_MS) {

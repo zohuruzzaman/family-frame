@@ -4,11 +4,12 @@
 #   New family (creates settings, storage, keys, site, QR):
 #     powershell -ExecutionPolicy Bypass -File publish.ps1 -Family rahman -Title "Rahman Family Frame" -ShortName "Rahman Frame" -Album "https://photos.app.goo.gl/..."
 #     (-Album is optional: leave it out if the family has no Google Photos shared album)
+#     -CapGB 5: this site's storage cap. All families share the account's 10 GB free space: keep the total <= 10.
 #   Re-publish after code/settings changes:      publish.ps1 -Family rahman -CodeOnly
 #   Lost/leaked QR code (new key, old stops):    publish.ps1 -Family rahman -NewQrKey
 #
 # Needs Node.js (https://nodejs.org, LTS) — or pass -Node <folder containing node.exe>. First run installs Wrangler here.
-param([Parameter(Mandatory = $true)][string]$Family, [string]$Title = "", [string]$ShortName = "", [string]$Album = "",
+param([Parameter(Mandatory = $true)][string]$Family, [string]$Title = "", [string]$ShortName = "", [string]$Album = "", [double]$CapGB = 0,
       [switch]$NewQrKey, [switch]$CodeOnly, [string]$Node = "")
 $ErrorActionPreference = "Continue"   # Wrangler writes notices to stderr; failures are checked via exit codes
 Set-Location $PSScriptRoot
@@ -27,10 +28,12 @@ if (-not (Test-Path $cfgFile)) {
   if (-not $Title) { throw "New family: pass -Title (e.g. -Title ""Rahman Family Frame"")" }
   New-Item -ItemType Directory -Force $dir | Out-Null
   [pscustomobject]@{ title = $Title; shortName = $(if ($ShortName) { $ShortName } else { $Title.Substring(0, [Math]::Min(12, $Title.Length)) })
-    worker = "photos-$Family"; bucket = "photos-$Family"; googleAlbum = $Album } | ConvertTo-Json | Set-Content -Encoding utf8 $cfgFile
+    worker = "photos-$Family"; bucket = "photos-$Family"; googleAlbum = $Album; capGB = $(if ($CapGB) { $CapGB } else { 5 }) } | ConvertTo-Json | Set-Content -Encoding utf8 $cfgFile
 }
 $cfg = Get-Content $cfgFile -Raw | ConvertFrom-Json
 if ($Title) { $cfg.title = $Title }; if ($ShortName) { $cfg.shortName = $ShortName }; if ($PSBoundParameters.ContainsKey('Album')) { $cfg.googleAlbum = $Album }
+if ($CapGB) { $cfg | Add-Member -Force capGB $CapGB }
+if (-not $cfg.capGB) { $cfg | Add-Member -Force capGB 10 }
 $cfg | ConvertTo-Json | Set-Content -Encoding utf8 $cfgFile
 
 # --- generated Cloudflare config for this family (edit family.json, not this) ---
@@ -45,8 +48,9 @@ workers_dev = true
 SITE_TITLE = "$($cfg.title -replace '"', '\"')"
 SHORT_NAME = "$($cfg.shortName -replace '"', '\"')"
 GOOGLE_ALBUM = "$($cfg.googleAlbum)"
+CAP_GB = "$($cfg.capGB)"
 
-# Photos: R2 bucket (free up to 10 GB per Cloudflare account, shared by all families; card on file).
+# Photos: R2 bucket (free up to 10 GB per Cloudflare account, shared by all families: CAP_GB of all families <= 10).
 [[r2_buckets]]
 binding = "PHOTOS"
 bucket_name = "$($cfg.bucket)"

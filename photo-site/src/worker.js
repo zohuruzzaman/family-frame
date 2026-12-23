@@ -9,7 +9,10 @@ import ICON192 from "./icon-192.png";
 import ICON512 from "./icon-512.png";
 
 const ID = /^[0-9a-f]{32}$/;
-const CAP_BYTES = 10 * 1024 ** 3;  // storage cap (owner's choice = the free allowance): above it, largest photos go first
+const CAP_BYTES = 10 * 1024 ** 3;  // default storage cap: above it, largest photos go first
+// Per-site cap from family.json "capGB" (CAP_GB var). All sites share the account's 10 GB free R2 space, so the caps of
+// all families together should stay at or under 10 GB (each family's capGB is in its family.json).
+const capOf = (env) => Number(env.CAP_BYTES) || (Number(env.CAP_GB) > 0 ? Number(env.CAP_GB) * 1024 ** 3 : CAP_BYTES); // CAP_BYTES: test override only
 const FREE_BYTES = 10 * 1024 ** 3; // R2 free allowance
 const GID = /^AF1Qip[\w-]{10,300}$/; // Google Photos item id
 
@@ -66,7 +69,7 @@ async function getGuard(env) { const o = await env.PHOTOS.get("meta/guard.json")
 // Run on every update (upload, Sync now, rotate/trim) and hourly. incoming = bytes about to be stored.
 // Returns true if the incoming bytes fit under the cap (after freeing).
 async function guard(env, incoming, why) {
-  const cap = Number(env.CAP_BYTES) || CAP_BYTES; // CAP_BYTES var: test override only
+  const cap = capOf(env);
   const u = await usage(env), g = await getGuard(env);
   const plan = planFree(u.objs, u.total, incoming, cap, !!g.cleaning);
   let onTv = false;
@@ -384,7 +387,7 @@ const nn = (n, one) => n + " " + one + (n === 1 ? "" : "s");
 const escR = (s) => String(s).replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]);
 
 async function buildReport(env, ctx, month) {
-  const cap = Number(env.CAP_BYTES) || CAP_BYTES;
+  const cap = capOf(env);
   const L = {}; let total = 0;
   for (const p of ["p:", "s:", "t:", "th:"]) { L[p] = await listAll(env, p); for (const o of L[p]) total += o.size || 0; }
   const sum = (a) => a.reduce((x, o) => x + (o.size || 0), 0), isVid = (o) => (o.metadata || {}).kind === "video";
@@ -451,7 +454,7 @@ async function list(env) {
   let bytes = 0;
   for (const p of ["p:", "s:", "th:", "t:"]) for (const o of await listAll(env, p)) bytes += o.size || 0;
   const seen = await env.PHOTOS.get("meta/tvseen"), synced = await env.PHOTOS.get("meta/tvsynced");
-  return { photos, trash, staged, tvSeen: seen ? Number(await seen.text()) : 0, tvSynced: synced ? await synced.json() : null, crops: await getCrops(env), vedits: await getVedits(env), trashDays: TRASH_DAYS, bytes, freeBytes: FREE_BYTES, capBytes: Number(env.CAP_BYTES) || CAP_BYTES, guard: await getGuard(env) };
+  return { photos, trash, staged, tvSeen: seen ? Number(await seen.text()) : 0, tvSynced: synced ? await synced.json() : null, crops: await getCrops(env), vedits: await getVedits(env), trashDays: TRASH_DAYS, bytes, freeBytes: FREE_BYTES, capBytes: capOf(env), guard: await getGuard(env) };
 }
 
 // Delete = move to Trash (stamped with the time, for the 30-day clean-up); restore = move back.

@@ -1,4 +1,5 @@
-# Sets up the photo screensaver on a CVTE-based Android TV (tested: Vertex 43DV2075-TG, Android 9) over adb.
+# Sets up the photo screensaver on an Android TV over adb. CVTE TVs (tested: Vertex 43DV2075-TG, Android 9): the frame
+# replaces the firmware's ad slideshow. Other TVs (e.g. Mi TV): the frame becomes Android's own screensaver.
 #
 #   powershell -ExecutionPolicy Bypass -File setup-tv.ps1 -Tv 192.168.0.50 -Family rahman -WeatherName Dhaka -WeatherLat 23.81 -WeatherLon 90.41
 #
@@ -28,9 +29,8 @@ Write-Host "Connecting to $Tv ... (approve 'Allow debugging?' on the TV if asked
 & $Adb connect $Tv | Write-Host
 Start-Sleep 2
 if ((& $Adb -s $Tv get-state 2>$null) -ne "device") { throw "TV not reachable/authorised at $Tv" }
-if (-not ((Invoke-TvShell "pm list packages com.cvte.tv.pictorial") -match 'pictorial')) {
-  Write-Warning "This TV has no CVTE screensaver (com.cvte.tv.pictorial). The photo frame hooks into that screensaver, so it will only open from its tile here."
-}
+$cvte = [bool]((Invoke-TvShell "pm list packages com.cvte.tv.pictorial") -match 'pictorial')
+Write-Host $(if ($cvte) { "CVTE TV: the frame will replace the firmware's slideshow." } else { "Not a CVTE TV: the frame will be Android's screensaver." })
 
 Write-Host "Installing apps..."
 foreach ($apk in "$root\TVKeeper.apk", "$root\saver-watch\PhotoFrameWatcher.apk", "$root\refresh-tile\RefreshLauncher.apk") {
@@ -38,9 +38,16 @@ foreach ($apk in "$root\TVKeeper.apk", "$root\saver-watch\PhotoFrameWatcher.apk"
   & $Adb -s $Tv install -r $apk | Write-Host
 }
 
-Write-Host "Screensaver: $IdleSeconds s idle; keeping the firmware's screensaver service allowed to run..."
-Invoke-TvShell "settings put system screen_saver_time $IdleSeconds"
-Invoke-TvShell "cmd appops set com.cvte.tv.pictorial RUN_ANY_IN_BACKGROUND allow; cmd appops set com.cvte.tv.pictorial RUN_IN_BACKGROUND allow"
+if ($cvte) {
+  Write-Host "Screensaver: $IdleSeconds s idle; keeping the firmware's screensaver service allowed to run..."
+  Invoke-TvShell "settings put system screen_saver_time $IdleSeconds"
+  Invoke-TvShell "cmd appops set com.cvte.tv.pictorial RUN_ANY_IN_BACKGROUND allow; cmd appops set com.cvte.tv.pictorial RUN_IN_BACKGROUND allow"
+} else {
+  # Android TV: the screensaver starts after screen_off_timeout; the TV's own sleep timer (sleep_timeout) is left alone.
+  Write-Host "Screensaver: Photo Frame after $IdleSeconds s idle (Settings > Device Preferences > Screen saver)..."
+  Invoke-TvShell "settings put secure screensaver_components tv.keeper.saver/tv.keeper.saver.Dream; settings put secure screensaver_enabled 1; settings put secure screensaver_activate_on_sleep 0; settings put system screen_off_timeout $($IdleSeconds * 1000)"
+  Write-Host "  now: $((Invoke-TvShell 'settings get secure screensaver_components' | Out-String).Trim())"
+}
 
 Write-Host "Turning on the photo frame watcher (accessibility service)..."
 $watch = "tv.keeper.saver/tv.keeper.saver.Watch"
@@ -55,7 +62,7 @@ Invoke-TvShell "am broadcast -n tv.keeper.saver/.SyncReceiver -a tv.keeper.saver
 if ($WeatherLat -and $WeatherLon) {
   $nm = if ($WeatherName) { $WeatherName } else { "Weather" }
   Invoke-TvShell "am broadcast -n tv.keeper.saver/.SyncReceiver -a tv.keeper.saver.WEATHER --es lat $WeatherLat --es lon $WeatherLon --es name '$nm'" | Out-Null
-} else { Write-Warning "No -WeatherLat/-WeatherLon given: weather defaults to Dhaka. Rerun with them to change it." }
+} else { Write-Warning "No -WeatherLat/-WeatherLon given: weather keeps the app's default town. Rerun with them to change it." }
 
 Invoke-TvShell "am start -n 'tv.keeper/.Keeper`$Arm'" | Out-Null
 Start-Sleep 2
@@ -73,4 +80,5 @@ for ($i = 0; $i -lt 60; $i++) {
 Write-Host ""
 Write-Host "Done. On the TV: press Home, open 'Refresh Launcher' once so the new tiles appear (Photo Frame, Clear Apps)."
 Write-Host "Test: leave the TV idle for $IdleSeconds s - the family photos should appear. Any remote key closes them."
+if (-not $cvte) { Write-Host "(Mi TV etc.: or Settings > Device Preferences > Screen saver > Start now.)" }
 Write-Host "Accessibility now: $((Invoke-TvShell 'settings get secure enabled_accessibility_services' | Out-String).Trim())"

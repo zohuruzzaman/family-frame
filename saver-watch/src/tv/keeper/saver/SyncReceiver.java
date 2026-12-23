@@ -24,8 +24,8 @@ public class SyncReceiver extends BroadcastReceiver {
             new Thread(new Runnable() {
                 public void run() {
                     Log.i(AlbumSync.TAG, "place test: geocoder present=" + android.location.Geocoder.isPresent()
-                            + " osm=" + PhotoFrame.osmPlace(lat, lon) + " final=" + PhotoFrame.place(ctx, lat, lon));
-                    PhotoFrame.exitFrameProcessSoon();
+                            + " osm=" + Frame.osmPlace(lat, lon) + " final=" + Frame.place(ctx, lat, lon));
+                    Frame.exitFrameProcessSoon();
                 }
             }).start();
             return;
@@ -38,7 +38,7 @@ public class SyncReceiver extends BroadcastReceiver {
             new Thread(new Runnable() {
                 public void run() {
                     Log.i(AlbumSync.TAG, "weather now: " + Weather.fetch(ctx));
-                    PhotoFrame.exitFrameProcessSoon();
+                    Frame.exitFrameProcessSoon();
                 }
             }).start();
             return;
@@ -66,7 +66,7 @@ public class SyncReceiver extends BroadcastReceiver {
                 } catch (Exception e) {
                     Log.e(AlbumSync.TAG, "sync failed", e);
                 }
-                PhotoFrame.exitFrameProcessSoon();
+                Frame.exitFrameProcessSoon();
             }
         }).start();
     }

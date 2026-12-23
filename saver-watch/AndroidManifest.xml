@@ -4,8 +4,8 @@
      Kept apart from TV Keeper so the firmware's standby force-stop of a running frame can never stop TV Keeper. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="tv.keeper.saver"
-    android:versionCode="42"
-    android:versionName="6.5">
+    android:versionCode="44"
+    android:versionName="6.7">
 
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="28" />
     <uses-permission android:name="android.permission.INTERNET" />
@@ -28,6 +28,17 @@
             android:taskAffinity="tv.keeper.frame"
             android:launchMode="singleTask"
             android:excludeFromRecents="true" />
+        <!-- Android's own screensaver (TVs without the CVTE slideshow, e.g. Mi TV): Settings > Screen saver > Photo Frame. -->
+        <service android:name=".Dream"
+            android:process=":frame"
+            android:exported="true"
+            android:label="Photo Frame"
+            android:permission="android.permission.BIND_DREAM_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.dreams.DreamService" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </service>
         <!-- "Photo Frame" tile in the launcher: starts the slideshow on demand (any key closes it). -->
         <activity-alias android:name=".Start"
             android:targetActivity=".PhotoFrame"

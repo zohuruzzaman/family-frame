@@ -42,19 +42,19 @@ final class Refit {
             ExifInterface ex = new ExifInterface(f.getPath());
             int orient = ex.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL);
             boolean upright = orient == ExifInterface.ORIENTATION_NORMAL || orient == ExifInterface.ORIENTATION_UNDEFINED;
-            if (spec == null && upright && W <= PhotoFrame.MAX_W && H <= PhotoFrame.MAX_H) return true; // already fine
+            if (spec == null && upright && W <= Frame.MAX_W && H <= Frame.MAX_H) return true; // already fine
             if (upright) { // decode just the region, sampled down as far as it can go while staying >= TV size
                 Rect r = new Rect(Math.round(c[0] * W), Math.round(c[1] * H),
                         Math.min(W, Math.round((c[0] + c[2]) * W)), Math.min(H, Math.round((c[1] + c[3]) * H)));
                 if (r.width() < 8 || r.height() < 8) return false;
-                float fit = Math.min(PhotoFrame.MAX_W / (float) r.width(), PhotoFrame.MAX_H / (float) r.height());
+                float fit = Math.min(Frame.MAX_W / (float) r.width(), Frame.MAX_H / (float) r.height());
                 BitmapFactory.Options o = new BitmapFactory.Options();
                 o.inSampleSize = 1;
                 while (fit * o.inSampleSize * 2 <= 1f) o.inSampleSize *= 2;
                 BitmapRegionDecoder dec = BitmapRegionDecoder.newInstance(f.getPath(), false);
                 try { out = dec.decodeRegion(r, o); } finally { dec.recycle(); }
             } else { // rotated by EXIF: decode upright (screen-sized), then cut
-                Bitmap full = PhotoFrame.decode(f);
+                Bitmap full = Frame.decode(f);
                 if (full == null) return false;
                 int x = Math.round(c[0] * full.getWidth()), y = Math.round(c[1] * full.getHeight());
                 int w = Math.max(8, Math.min(full.getWidth() - x, Math.round(c[2] * full.getWidth())));
@@ -63,7 +63,7 @@ final class Refit {
                 if (out != full) full.recycle();
             }
             if (out == null) return false;
-            float s = Math.min(1f, Math.min(PhotoFrame.MAX_W / (float) out.getWidth(), PhotoFrame.MAX_H / (float) out.getHeight()));
+            float s = Math.min(1f, Math.min(Frame.MAX_W / (float) out.getWidth(), Frame.MAX_H / (float) out.getHeight()));
             if (s < 1f) {
                 Bitmap sc = Bitmap.createScaledBitmap(out, Math.max(1, Math.round(out.getWidth() * s)),
                         Math.max(1, Math.round(out.getHeight() * s)), true);

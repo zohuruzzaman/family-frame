@@ -3,5 +3,6 @@
     "shortName":  "Family Frame",
     "worker":  "family-photos",
     "bucket":  "family-photos",
-    "googleAlbum":  "https://photos.app.goo.gl/<your shared album link, or empty>"
+    "googleAlbum":  "https://photos.app.goo.gl/\u003cyour shared album link, or empty\u003e",
+    "capGB":  5
 }

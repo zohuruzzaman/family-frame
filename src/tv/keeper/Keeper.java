@@ -293,8 +293,13 @@ public class Keeper extends BroadcastReceiver {
                                 + "dumpsys media_session | grep -E 'package=|state=PlaybackState'", 8000);
                         String top = st.contains("\n") ? st.substring(0, st.indexOf('\n')) : st;
                         long now = System.currentTimeMillis();
+                        // Turning a VPN off makes Android cut the connections of the apps using it, AirPlay's link to
+                        // the iPhone/Mac included: so Tailscale waits until casting is over.
+                        boolean casting = top.contains(AIRPLAY) || playing(st, AIRPLAY);
                         if (top.contains(JELLYFIN) || playing(st, JELLYFIN)) {
                             sp.edit().putLong("jfLast", now).putBoolean("tsOff", false).apply();
+                        } else if (casting && !sp.getBoolean("tsOff", false) && now - sp.getLong("jfLast", 0) > TS_GRACE_MS) {
+                            Log.i(TAG, "AirPlay in use: Tailscale stays on until casting is over");
                         } else if (!sp.getBoolean("tsOff", false) && now - sp.getLong("jfLast", 0) > TS_GRACE_MS) {
                             cmd.append("am broadcast -a com.tailscale.ipn.DISCONNECT_VPN -n com.tailscale.ipn/.IPNReceiver; "
                                     + "sleep 3; am force-stop " + TAILSCALE + "; ");
@@ -302,7 +307,7 @@ public class Keeper extends BroadcastReceiver {
                             Log.i(TAG, "Jellyfin not used for 10 min: Tailscale off");
                         }
                         if (sp.getBoolean("castOn", false)) {
-                            if (top.contains(AIRPLAY) || playing(st, AIRPLAY))
+                            if (casting)
                                 sp.edit().putLong("castLast", now).apply();
                             else if (now - sp.getLong("castLast", 0) > CAST_IDLE_MS) {
                                 cmd.append(castOffCmd());
@@ -312,7 +317,7 @@ public class Keeper extends BroadcastReceiver {
                         }
                     }
                     if (cmd.length() == 0) return;
-                    String out = adb.shell(cmd.toString(), 8000);
+                    String out = adb.shell(cmd.toString(), 20000); // Tailscale off includes a 3 s wait
                     Log.i(TAG, "maintain: " + out.trim().replace('\n', ' '));
                 } catch (Exception e) {
                     Log.e(TAG, "re-disable failed", e);

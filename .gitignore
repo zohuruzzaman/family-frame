@@ -1,0 +1,19 @@
+# ---- Private: never commit these ----
+# Each family's real settings (Google album link), keys and QR codes stay on the PC only.
+photo-site/families/*
+!photo-site/families/example/
+**/keys.local.json
+**/qr/
+**/wrangler.toml
+# App signing key (back it up somewhere safe: updates need the same key)
+*.jks
+*.keystore
+keeper.pass.txt
+# Build output and caches
+*.apk
+*.idsig
+*.tmp
+build/
+node_modules/
+.wrangler/
+*.zip

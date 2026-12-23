@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Family photo frame: watcher (accessibility, main process, ~4 MB) + photo frame and album sync (":frame" process,
+     only while showing/syncing). When the firmware's idle timer opens the CVTE ad slideshow, the frame replaces it.
+     Kept apart from TV Keeper so the firmware's standby force-stop of a running frame can never stop TV Keeper. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="tv.keeper.saver"
+    android:versionCode="42"
+    android:versionName="6.5">
+
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="28" />
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <application android:label="Photo Frame" android:allowBackup="false" android:hasCode="true"
+        android:icon="@drawable/frame_icon" android:banner="@drawable/frame_banner">
+        <service android:name=".Watch"
+            android:exported="true"
+            android:label="Photo Frame Watcher"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/watch" />
+        </service>
+        <activity android:name=".PhotoFrame"
+            android:process=":frame"
+            android:exported="true"
+            android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen"
+            android:taskAffinity="tv.keeper.frame"
+            android:launchMode="singleTask"
+            android:excludeFromRecents="true" />
+        <!-- "Photo Frame" tile in the launcher: starts the slideshow on demand (any key closes it). -->
+        <activity-alias android:name=".Start"
+            android:targetActivity=".PhotoFrame"
+            android:label="Photo Frame"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <receiver android:name=".SyncReceiver" android:process=":frame" android:exported="true">
+            <intent-filter>
+                <action android:name="tv.keeper.saver.SYNC_IF_DUE" />
+                <action android:name="tv.keeper.saver.SYNC" />
+                <action android:name="tv.keeper.saver.ALBUM" />
+                <action android:name="tv.keeper.saver.TEST_PAGING" />
+                <action android:name="tv.keeper.saver.WEATHER" />
+                <action android:name="tv.keeper.saver.SITE" />
+                <action android:name="tv.keeper.saver.TEST_PLACE" />
+                <action android:name="tv.keeper.saver.AUDIT" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

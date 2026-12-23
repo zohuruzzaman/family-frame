@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Separate tiny app so "Cast to TV" gets its own tile in FLauncher (one tile per app). It just opens
+     TV Keeper's Cast switch (tv.keeper/.Keeper$Cast), which does the work. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="tv.keeper.cast"
+    android:versionCode="2"
+    android:versionName="1.1">
+
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="28" />
+
+    <application android:label="Cast to TV" android:allowBackup="false"
+        android:icon="@drawable/cast_icon" android:banner="@drawable/cast_banner">
+        <activity android:name=".Tile"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

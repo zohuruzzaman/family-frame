@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 16:9 TV banner: blue background, refresh arrow on the left, three "app" bars -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp" android:height="180dp"
+    android:viewportWidth="320" android:viewportHeight="180">
+    <path android:fillColor="#1565C0" android:pathData="M0,0h320v180h-320z" />
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="12" android:strokeLineCap="round"
+        android:pathData="M125,90 A33,33 0 1,1 114,66" />
+    <path android:fillColor="#FFFFFF" android:pathData="M100,47 L130,50 L121,78 Z" />
+    <path android:fillColor="#FFFFFF" android:fillAlpha="0.9" android:pathData="M165,55h100v16h-100z" />
+    <path android:fillColor="#FFFFFF" android:fillAlpha="0.7" android:pathData="M165,82h80v16h-80z" />
+    <path android:fillColor="#FFFFFF" android:fillAlpha="0.5" android:pathData="M165,109h60v16h-60z" />
+</vector>

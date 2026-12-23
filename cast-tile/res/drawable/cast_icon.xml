@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Round purple badge with the cast symbol -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#5E35B1" android:pathData="M54,6a48,48 0 1,0 0.01,0z" />
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="6" android:strokeLineJoin="round"
+        android:pathData="M32,42 L32,36 L76,36 L76,72 L56,72" />
+    <path android:fillColor="#FFFFFF" android:pathData="M32,66a6,6 0 0,1 6,6h-6z" />
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="5" android:strokeLineCap="round"
+        android:pathData="M32,56 A16,16 0 0,1 48,72" />
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="5" android:strokeLineCap="round"
+        android:pathData="M32,46 A26,26 0 0,1 58,72" />
+</vector>

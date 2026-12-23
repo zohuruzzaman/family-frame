@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Round blue badge with a white circular "refresh" arrow -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#1565C0" android:pathData="M54,6a48,48 0 1,0 0.01,0z" />
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="9" android:strokeLineCap="round"
+        android:pathData="M76,54 A22,22 0 1,1 69,38" />
+    <path android:fillColor="#FFFFFF" android:pathData="M60,28 L80,30 L74,49 Z" />
+</vector>

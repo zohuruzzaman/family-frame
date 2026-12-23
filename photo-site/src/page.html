@@ -1,0 +1,1308 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#f6f1ea">
+<title>{{TITLE}}</title>
+<script>
+  // Android/desktop: app manifest. iPhone: none, so "Add to Home Screen" saves the full family link (iPhone home-screen
+  // apps don't share storage with Safari, so the key has to travel in the link).
+  if (!(/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1))) {
+    const l = document.createElement("link"); l.rel = "manifest"; l.href = "/manifest.webmanifest"; document.head.append(l);
+  }
+</script>
+<link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="icon" href="/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="{{SHORT}}">
+<style>
+  :root {
+    --bg: #f6f1ea; --card: #fffdf9; --ink: #2b2622; --muted: #7a6f66; --line: #e6ddd2;
+    --accent: #b5562f; --accent-ink: #fff; --danger: #b3261e; --ok: #2e7d4f;
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1100px; margin: 0 auto; padding: 20px 16px calc(40px + env(safe-area-inset-bottom)); }
+  header { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
+  header svg { flex: none; }
+  h1 { font-size: 1.35rem; margin: 0; letter-spacing: -0.01em; }
+  header p { margin: 2px 0 0; color: var(--muted); font-size: .9rem; }
+  header > div { flex: 1; }
+  .refresh { flex: none; width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--line); background: #fff;
+    font-size: 22px; line-height: 1; color: var(--ink); cursor: pointer; }
+  .refresh.spin { animation: spin 0.9s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #ptr { height: 0; overflow: hidden; text-align: center; color: var(--muted); font-size: .9rem; line-height: 44px; transition: height .15s; }
+  html, body { overscroll-behavior-y: contain; } /* our own pull-to-refresh instead of the browser's */
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
+  .toolbar:empty { display: none; }
+  .chip { appearance: none; border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 8px 14px;
+    font: inherit; font-size: .9rem; cursor: pointer; color: var(--ink); }
+  .chip[aria-pressed="true"] { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .cleanup { flex: 1 1 100%; margin: 4px 0 0; padding: 12px 14px; border-radius: 12px; background: #fff4e5; border: 1px solid #f1d2a8;
+    font-size: .92rem; line-height: 1.45; }
+  .cleanup strong { display: block; margin-bottom: 4px; }
+  /* Crop to fit TV */
+  #cropDlg { padding: 0; margin: 0; inset: 0; overflow: hidden; border: 0; width: 100vw; height: 100dvh; max-width: 100vw; max-height: 100vh; background: #111; color: #fff; }
+  #cropDlg::backdrop, #trimDlg::backdrop { background: #111; }
+  #trimDlg { padding: 0; margin: 0; inset: 0; overflow: hidden; border: 0; width: 100vw; height: 100dvh; max-width: 100vw; max-height: 100dvh; background: #111; color: #fff; }
+  .tstage { display: flex; align-items: center; justify-content: center; cursor: auto; touch-action: auto; }
+  .tstage video { max-width: 100%; max-height: 100%; }
+  .tt { display: inline-block; min-width: 56px; font-variant-numeric: tabular-nums; }
+  .tinfo { flex: 1 1 100%; padding: 0; }  .cropper { display: flex; flex-direction: column; height: 100%; }
+  .chint { margin: 0; padding: 12px 16px 4px; text-align: center; font-size: .92rem; color: #ddd; }
+  .cstage { position: relative; flex: 1; overflow: hidden; touch-action: none; cursor: move; }
+  .cstage img { position: absolute; user-select: none; -webkit-user-drag: none; pointer-events: none; }
+  #cframe { position: absolute; border: 2px solid #fff; box-shadow: 0 0 0 9999px rgba(0,0,0,.62); pointer-events: none;
+    background-image: linear-gradient(rgba(255,255,255,.35) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.35) 1px, transparent 1px);
+    background-size: 33.34% 33.34%; background-position: -1px -1px; }
+  .cbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: center; padding: 12px 12px 18px; }
+  .cbar label { flex: 1 1 100%; display: flex; gap: 10px; align-items: center; justify-content: center; font-size: .92rem; }
+  .cbar input[type=range] { width: min(340px, 70vw); }
+
+  .add { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; margin-bottom: 18px; }
+  .addbtn { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%;
+    min-height: 56px; border: 0; border-radius: 12px; background: var(--accent); color: var(--accent-ink);
+    font-weight: 600; font-size: 1.1rem; line-height: 1; font-family: inherit; cursor: pointer; }
+  .addbtn:focus-visible, button:focus-visible, .tab:focus-visible { outline: 3px solid #e7a07f; outline-offset: 2px; }
+  .name { display: flex; align-items: center; gap: 8px; margin-top: 12px; color: var(--muted); font-size: .9rem; }
+  .name input { flex: 1; min-width: 0; padding: 9px 11px; border: 1px solid var(--line); border-radius: 10px;
+    background: #fff; font: inherit; color: var(--ink); }
+  .progress { margin-top: 14px; display: none; }
+  .bar { height: 8px; background: var(--line); border-radius: 99px; overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .3s; }
+  .progress p { margin: 8px 0 0; font-size: .92rem; color: var(--muted); }
+  .progress .cancel { margin-top: 10px; }
+  .sprog { margin-top: 12px; }
+  .sprog .bar i { background: #2f7d4f; }
+  .sprog p { margin: 8px 0 0; font-size: .9rem; color: var(--muted); text-align: center; }
+  .sprog.warn p { color: var(--danger); }
+
+  .tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--line); margin-bottom: 14px; overflow-x: auto; }
+  .tab { appearance: none; border: 0; background: none; padding: 10px 12px; font-weight: 600; font-size: .95rem; font-family: inherit;
+    color: var(--muted); border-bottom: 3px solid transparent; cursor: pointer; white-space: nowrap; }
+  .tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
+  .tab small { font-weight: 500; color: var(--muted); margin-left: 4px; }
+  .hint { color: var(--muted); font-size: .92rem; margin: 0 0 12px; }
+  .hint a { color: var(--accent); }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 6px; }
+  .tile { position: relative; aspect-ratio: 1; border-radius: 10px; overflow: hidden; background: var(--line);
+    border: 0; padding: 0; cursor: pointer; }
+  .tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .tile .tag { position: absolute; left: 6px; bottom: 6px; background: rgba(0,0,0,.55); color: #fff;
+    font-size: .72rem; padding: 2px 6px; border-radius: 6px; }
+  .hiddenTile img { opacity: .35; filter: grayscale(1); }
+  .tile .play { position: absolute; right: 6px; top: 6px; background: rgba(0,0,0,.6); color: #fff;
+    font-size: .72rem; padding: 2px 7px; border-radius: 6px; }
+  .note { margin: 10px 0 0; font-size: .85rem; color: var(--muted); }
+  .tray { background: #fff; border: 2px solid var(--accent); border-radius: 14px; padding: 14px; margin: 0 0 16px; }
+  .tray h2 { font-size: 1.05rem; margin: 0 0 4px; }
+  .tray .grid { margin-top: 10px; }
+  .tile .x::before { content: ""; position: absolute; inset: -10px; }
+  .tile .x { position: absolute; right: 4px; top: 4px; width: 34px; height: 34px; border-radius: 50%; border: 0; z-index: 2;
+    background: rgba(0,0,0,.65); color: #fff; font-size: 20px; line-height: 34px; padding: 0; cursor: pointer; }
+  .syncbtn { margin-top: 12px; background: #2f7d4f; }
+  .syncbtn:disabled { opacity: .6; }
+  .tvseen { margin: 8px 0 0; font-size: .85rem; color: var(--muted); text-align: center; }
+  .viewer video { max-width: 100%; max-height: 100%; border-radius: 6px; background: #000; }
+  .empty { text-align: center; color: var(--muted); padding: 40px 10px; }
+
+  dialog { border: 0; padding: 0; background: transparent; max-width: 100vw; max-height: 100vh; width: 100%; height: 100%; }
+  dialog::backdrop { background: rgba(20,16,12,.92); }
+  .viewer { display: flex; flex-direction: column; height: 100%; color: #fff; }
+  .viewer .pic { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 12px; }
+  .viewer img { max-width: 100%; max-height: 100%; border-radius: 6px; }
+  .viewer img[hidden], .viewer video[hidden] { display: none; }
+  .viewer .bar2 { display: flex; flex-direction: column; gap: 12px; padding: 14px 16px calc(14px + env(safe-area-inset-bottom));
+    background: rgba(0,0,0,.35); }
+  .viewer .meta { font-size: .95rem; }
+  /* All viewer buttons the same size, in an even grid with room between them (2 per row on a phone). */
+  .vgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+  #vbtns { display: contents; }
+  .vgrid .btn { width: 100%; min-height: 50px; padding: 10px 12px; line-height: 1.2; }
+  .trim { grid-column: 1 / -1; display: grid; gap: 8px; }
+  .trim label { display: grid; grid-template-columns: 92px 1fr; align-items: center; gap: 10px; font-size: .92rem; }
+  .trim input { width: 100%; }
+  .trim p { margin: 0; font-size: .9rem; color: #d6cbc0; }
+  .viewer .meta small { display: block; color: #d6cbc0; }
+  .btn { border: 0; border-radius: 10px; padding: 11px 16px; font-weight: 600; font-size: .95rem; font-family: inherit; cursor: pointer; }
+  .btn.light { background: #fff; color: var(--ink); }
+  .btn.danger { background: var(--danger); color: #fff; }
+  .btn.ok { background: var(--ok); color: #fff; }
+
+  .toast { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+    background: var(--ink); color: #fff; padding: 11px 16px; border-radius: 10px; font-size: .95rem;
+    opacity: 0; transition: opacity .25s; pointer-events: none; max-width: 90vw; text-align: center; }
+  .toast.show { opacity: 1; }
+  .install { display: flex; align-items: center; gap: 12px; background: #fff3ea; border: 1px solid #f0d3c2;
+    border-radius: var(--radius); padding: 12px 14px; margin-bottom: 14px; }
+  .install[hidden] { display: none; }
+  .install div { flex: 1; min-width: 0; }
+  .install p { margin: 2px 0 0; font-size: .9rem; color: var(--muted); }
+  .install .x { border: 0; background: none; font-size: 1.5rem; line-height: 1; color: var(--muted); cursor: pointer; padding: 4px 6px; }
+  .usage { margin: 12px 0 0; font-size: .85rem; color: var(--muted); }
+  .usage.warn { color: var(--danger); font-weight: 600; }
+  .usage.mid { color: #b26a00; font-weight: 600; }
+  .usage.ok { color: #2f7d4f; }
+  .paste { margin-top: 18px; font-size: .92rem; color: var(--muted); }
+  .bad { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 28px; text-align: center; }
+</style>
+</head>
+<body>
+<main>
+  <div id="ptr" aria-hidden="true"></div>
+  <header>
+    <svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true"><rect x="3" y="6" width="34" height="24" rx="4" fill="#b5562f"/><circle cx="13" cy="14" r="3" fill="#fff"/><path d="M6 27l9-8 6 5 5-4 8 7z" fill="#fff" opacity=".9"/><rect x="15" y="32" width="10" height="3" rx="1.5" fill="#7a6f66"/></svg>
+    <div><h1>{{TITLE}}</h1><p>Add photos and videos, check them, then tap <strong>Sync now</strong> to send them to the TV.</p></div>
+    <button class="refresh" id="refreshBtn" aria-label="Refresh" title="Refresh (or pull down)">⟳</button>
+  </header>
+
+  <div id="app" hidden>
+    <section class="install" id="install" hidden>
+      <div><strong>Put this on your home screen</strong><p id="installHow"></p></div>
+      <button class="btn ok" id="installBtn" hidden>Install</button>
+      <button class="x" id="installX" aria-label="Hide">×</button>
+    </section>
+    <section class="add">
+      <input id="file" type="file" accept="image/*,video/*" multiple hidden>
+      <button class="addbtn" id="pick"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/></svg>Add photos &amp; videos</button>
+      <p class="note">🎬 Videos: up to 2 minutes each (sent as 10–20 MB). You can trim a video before it is sent — longer ones too: choose a part of up to 2 minutes. They play on the TV <strong>with sound</strong>. Keep this page open while a video is being prepared.</p>
+      <label class="name">Your name <input id="by" maxlength="40" placeholder="optional, shown on your photos" autocomplete="name"></label>
+      <div class="progress" id="progress" role="status" aria-live="polite"><div class="bar"><i id="barfill"></i></div><p id="ptext"></p>
+        <button class="btn light cancel" id="cancelUp" hidden>Cancel</button></div>
+      <p class="usage" id="usage"></p>
+    </section>
+
+    <section class="tray" id="tray">
+      <h2 id="trayTitle">Ready to send</h2>
+      <p class="hint" id="trayHint"></p>
+      <div class="grid" id="trayGrid"></div>
+      <button class="addbtn syncbtn" id="syncNow">⟳ Sync now</button>
+      <div class="sprog" id="syncProg" hidden role="status" aria-live="polite"><div class="bar"><i id="syncFill"></i></div><p id="syncText"></p></div>
+      <p class="tvseen" id="tvseen"></p>
+    </section>
+
+    <div class="tabs" role="tablist">
+      <button class="tab" role="tab" aria-selected="true" data-tab="photos">On the TV <small id="n-photos"></small></button>
+      <button class="tab" role="tab" aria-selected="false" data-tab="trash">Trash <small id="n-trash"></small></button>
+    </div>
+    <p class="hint" id="hint"></p>
+    <div class="toolbar" id="toolbar"></div>
+    <div class="grid" id="grid"></div>
+  </div>
+
+  <div class="bad" id="bad" hidden>
+    <h2>This link doesn't work</h2>
+    <p>Scan the family QR code again, or ask whoever set up the TV for the new one.</p>
+    <p class="paste">Or paste the family link here:</p>
+    <div class="name"><input id="pasteLink" placeholder="https://…" autocomplete="off"><button class="btn ok" id="pasteGo">Open</button></div>
+  </div>
+</main>
+
+<dialog id="viewer"><div class="viewer">
+  <div class="pic"><img id="vimg" alt=""><video id="vvid" controls muted playsinline preload="metadata" hidden></video></div>
+  <div class="bar2"><div class="meta" id="vmeta"></div><div class="vgrid"><span id="vbtns"></span><button class="btn light" id="vclose">Close</button></div></div>
+</div></dialog>
+<dialog id="trimDlg"><div class="cropper">
+  <p class="chint" id="tTitle"></p>
+  <div class="cstage tstage"><video id="tvid" playsinline controls preload="metadata"></video></div>
+  <div class="cbar">
+    <label>Start <span id="tS" class="tt"></span><input type="range" id="tStart" min="0" step="0.1"></label>
+    <label>End <span id="tE" class="tt"></span><input type="range" id="tEnd" min="0" step="0.1"></label>
+    <p class="chint tinfo" id="tInfo"></p>
+    <button class="btn light" id="tSkip">Don't add</button>
+    <button class="btn light" id="tPrev">▶ Preview</button>
+    <button class="btn ok" id="tAdd">Add</button>
+  </div>
+</div></dialog>
+<dialog id="cropDlg"><div class="cropper">
+  <p class="chint" id="chint">Drag the frame to choose what the TV shows. Pinch or use the slider to zoom.</p>
+  <div class="cstage" id="cstage"><img id="cimg" alt=""><div id="cframe"></div></div>
+  <div class="cbar">
+    <label>Zoom <input type="range" id="czoom" min="25" max="100" value="100"></label>
+    <button class="btn light" id="ccancel">Cancel</button>
+    <button class="btn light" id="crotl" aria-label="Rotate left">⟲ Left</button>
+    <button class="btn light" id="crotr" aria-label="Rotate right">⟳ Right</button>
+    <button class="btn danger" id="cundo" hidden>Undo crop</button>
+    <button class="btn ok" id="caccept">Accept</button>
+  </div>
+</div></dialog>
+<div class="toast" id="toast"></div>
+
+<script>
+"use strict";
+// Key comes from the QR link; remembered on this phone so the home-screen icon works without the link.
+const FROM_LINK = new URLSearchParams(location.hash.slice(1)).get("k") || "";
+const KEY = FROM_LINK || localStorage.getItem("k") || "";
+if (FROM_LINK) localStorage.setItem("k", FROM_LINK);
+const $ = (id) => document.getElementById(id);
+let data = { photos: [], trash: [], staged: [], trashDays: 30 }, gdata = null, tab = "photos", gfilter = "all", tfilter = "all";
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, { ...opts, headers: { ...(opts.headers || {}), "X-Key": KEY } });
+  if (r.status === 401) { localStorage.removeItem("k"); $("app").hidden = true; $("bad").hidden = false; throw new Error("bad key"); }
+  if (r.status === 429) { const e = new Error("daily limit"); e.limit = true; throw e; }
+  if (r.status === 507) { const e = new Error("storage full"); e.full = true; throw e; }
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.status);
+  return r.json();
+}
+
+function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("show"), 3200); }
+const fmtDate = (iso) => { if (!iso) return ""; const [y, m, d] = iso.split("-").map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }); };
+
+// The free storage's list can lag up to a minute behind changes, so the page remembers its own recent changes.
+const recent = new Map(); // id -> { item, where: "photo" | "trash" | "gone", at }
+function remember(item, where) { recent.set(item.id, { item, where, at: Date.now() }); }
+function overlay(d) {
+  for (const [id, r] of recent) {
+    if (Date.now() - r.at > 5 * 60000) { recent.delete(id); continue; }
+    d.staged = d.staged || [];
+    // The server has caught up (item where we expect it, or gone everywhere): use the server's copy from now on.
+    const where = { photo: d.photos, staged: d.staged, trash: d.trash }[r.where];
+    const anywhere = d.photos.concat(d.trash, d.staged).some((p) => p.id === id);
+    if ((where && where.some((p) => p.id === id)) || (r.where === "gone" && !anywhere)) { recent.delete(id); continue; }
+    d.photos = d.photos.filter((p) => p.id !== id); d.trash = d.trash.filter((p) => p.id !== id); d.staged = d.staged.filter((p) => p.id !== id);
+    if (r.where === "photo") d.photos.unshift({ ...r.item, kind: "photo", deleted: 0 });
+    if (r.where === "staged") d.staged.unshift({ ...r.item, kind: "staged", deleted: 0 });
+    if (r.where === "trash") d.trash.unshift({ ...r.item, kind: "trash", deleted: r.at });
+  }
+  return d;
+}
+async function refresh() {
+  data = overlay(await api("/api/list"));
+  $("app").hidden = false;
+  render();
+}
+async function loadGoogle() {
+  if (gdata) return;
+  try { gdata = await api("/api/google" + (loadGoogle.fresh ? "?fresh=1" : "")); } catch (e) { gdata = { photos: [], failed: true }; }
+  loadGoogle.fresh = false;
+  if (tab === "photos") render();
+}
+
+function render() {
+  if (data.capBytes) {
+    const size = (b) => b < 1024 ** 3 ? Math.max(1, Math.round(b / 1024 ** 2)) + " MB" : (b / 1024 ** 3).toFixed(1) + " GB";
+    const pct = data.bytes / data.capBytes, P = Math.round(pct * 100) + "%";
+    const last = data.guard && data.guard.log && data.guard.log[0];
+    const freed = last && Date.now() - last.at < 7 * 86400000
+      ? " Freed " + size(last.bytes) + " on " + new Date(last.at).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) + " by deleting the " + last.n + " largest file(s)." : "";
+    $("usage").textContent = "Storage: " + size(data.bytes) + " of " + size(data.capBytes) + " used (" + P + ")" +
+      (pct > 0.9 ? " — almost full. Adding more deletes the largest photos/videos (on the TV and in Trash) to make room." :
+       data.guard && data.guard.cleaning && pct > 0.8 ? " — freeing space: each upload or sync deletes the largest files until it is under 80 %." :
+       pct > 0.8 ? " — getting full. Above 90 %, the largest photos/videos are deleted automatically to make room." : " — safe.") + freed;
+    $("usage").classList.toggle("warn", pct > 0.9);
+    $("usage").classList.toggle("mid", pct > 0.8 && pct <= 0.9);
+    $("usage").classList.toggle("ok", pct <= 0.8);  }
+  renderTray();
+  const gAll = gdata ? gdata.photos.map((p, i) => ({ ...p, kind: "google", i })) : [];
+  const gShown = gAll.filter((p) => !p.hidden), gHidden = gAll.filter((p) => p.hidden);
+  $("n-photos").textContent = data.photos.length + gShown.length;
+  $("n-trash").textContent = data.trash.length + gHidden.length || "";
+  document.querySelectorAll(".tab").forEach((b) => b.setAttribute("aria-selected", b.dataset.tab === tab));
+  const grid = $("grid"); grid.innerHTML = "";
+  const bar = $("toolbar"); bar.innerHTML = "";
+  let items = [];
+  if (tab === "photos") {
+    // Everything the TV shows: uploads + the Google Photos album (filters below). Newest taken first, unknown dates last.
+    $("hint").innerHTML = "";
+    $("hint").append("Sorted by date taken. Tap one to crop it to fit the TV, or to remove/hide it. Removed uploads go to Trash for " + data.trashDays + " days; Google photos can only be deleted in Google Photos");
+    if (gdata && gdata.album) { const a = document.createElement("a"); a.href = gdata.album; a.target = "_blank"; a.rel = "noopener noreferrer"; a.textContent = "open album"; $("hint").append(" (", a, ")."); } else $("hint").append(".");
+    if (!gdata) loadGoogle();
+    const up = data.photos.map((p) => ({ ...p, kind: "photo" }));
+    const vids = up.concat(gShown).filter((p) => p.video); // uploaded + Google album videos
+    for (const [key, label] of [["all", "All " + (up.length + gShown.length)], ["uploaded", "Uploaded " + up.length],
+      ["google", "Google Photos " + (gdata ? gShown.length : "…")], ["videos", "▶ Videos " + vids.length]]) {
+      const ch = document.createElement("button"); ch.className = "chip"; ch.textContent = label;
+      ch.setAttribute("aria-pressed", String(gfilter === key)); ch.onclick = () => { gfilter = key; render(); }; bar.append(ch);
+    }
+    items = gfilter === "uploaded" ? up : gfilter === "google" ? gShown : gfilter === "videos" ? vids : up.concat(gShown);
+    items.sort((a, b) => (b.taken || "").localeCompare(a.taken || "") || (b.added || 0) - (a.added || 0));
+    if (!items.length) {
+      grid.innerHTML = '<p class="empty">' + (!gdata && gfilter !== "uploaded" ? "Loading…" : gdata && gdata.failed && gfilter !== "uploaded" ? "Couldn't load the Google album right now." :
+        gfilter === "videos" ? "No videos on the TV yet." : "Nothing here yet. Tap “Add photos & videos” to add the first one.") + "</p>"; return;
+    }
+  } else if (tab === "trash") {
+    // Everything NOT on the TV: removed uploads (deleted for good after N days) + Google photos hidden from the TV
+    // (they stay in the Google album until the album owner deletes them there: clean-up list).
+    $("hint").textContent = "Nothing here is on the TV. Removed uploads are deleted for good after " + data.trashDays + " days. Hidden Google photos stay in the Google album until they are deleted there.";
+    if (!gdata) loadGoogle();
+    for (const [key, label] of [["all", "All " + (data.trash.length + gHidden.length)], ["uploads", "Removed uploads " + data.trash.length],
+      ["hidden", "Hidden Google photos " + (gdata ? gHidden.length : "…")]]) {
+      const ch = document.createElement("button"); ch.className = "chip"; ch.textContent = label;
+      ch.setAttribute("aria-pressed", String(tfilter === key)); ch.onclick = () => { tfilter = key; render(); }; bar.append(ch);
+    }
+    if (data.trash.length && tfilter !== "hidden") { const b = document.createElement("button"); b.className = "btn danger"; b.textContent = "Empty Trash (" + data.trash.length + " removed upload" + (data.trash.length === 1 ? "" : "s") + ")"; b.onclick = emptyTrash; bar.append(b); }
+    if (tfilter !== "uploads" && gHidden.length) {
+      const n = document.createElement("div"); n.className = "cleanup";
+      const t = document.createElement("strong"); t.textContent = "🧹 Clean-up list: " + gHidden.length + (gHidden.length === 1 ? " hidden photo is" : " hidden photos are") + " still in the Google album.";
+      n.append(t, "To delete one for good: tap it → “Open in Google Photos” → ⋮ → “Remove from album” (or Delete). Only the album owner, signed in to Google, can do this. Once it is gone from the album it leaves this list by itself. “Empty Trash” can't remove these.");
+      bar.append(n);
+    }
+    items = tfilter === "uploads" ? data.trash : tfilter === "hidden" ? gHidden : data.trash.concat(gHidden);
+  }
+  if (!items.length) { grid.innerHTML = '<p class="empty">Trash is empty.</p>'; return; }
+  const frag = document.createDocumentFragment();
+  for (const p of items) {
+    const b = document.createElement("button"); b.className = "tile";
+    const img = document.createElement("img"); img.loading = "lazy"; img.decoding = "async"; img.alt = p.taken ? "Photo from " + fmtDate(p.taken) : "Photo";
+    img.src = p.kind === "google" ? p.thumb : p.localThumb && !p.sig ? p.localThumb : "/th/" + p.id + "?s=" + p.sig;
+    b.append(img);
+    if (p.kind === "trash") { const t = document.createElement("span"); t.className = "tag"; t.textContent = daysLeft(p) + " days left"; b.append(t); }
+    if ((p.kind === "photo" || p.kind === "google") && p.taken) { const t = document.createElement("span"); t.className = "tag"; t.textContent = shortDate(p.taken); b.append(t); }
+    if (p.video) { const ve = (data.vedits || {})[cropKey(p)] || {}; const t = document.createElement("span"); t.className = "play";
+      t.textContent = "▶ " + mmss(ve.trim ? ve.trim[1] - ve.trim[0] : p.dur) + (ve.trim ? " ✂" : "") + (ve.mute ? " 🔇" : ""); b.append(t); if (!p.taken) img.alt = "Video"; }
+    if (!p.video && (data.crops || {})[cropKey(p)]) { const t = document.createElement("span"); t.className = "play"; t.textContent = "✂ fitted"; b.append(t); }
+    if (p.kind === "google" && p.hidden) { b.classList.add("hiddenTile"); const t = document.createElement("span"); t.className = "tag"; t.textContent = "Hidden from TV"; b.append(t); }
+    b.onclick = () => view(p);
+    frag.append(b);
+  }
+  grid.append(frag);
+}
+const thumbSrc = (p) => p.localThumb && !p.sig ? p.localThumb : "/th/" + p.id + "?s=" + p.sig;
+const ago = (t) => { const m = Math.round((Date.now() - t) / 60000);
+  return m < 1 ? "just now" : m < 60 ? m + " min ago" : m < 1440 ? Math.round(m / 60) + " h ago" : Math.round(m / 1440) + " days ago"; };
+function renderTray() {
+  const s = data.staged || [], g = $("trayGrid"); g.innerHTML = "";
+  $("trayTitle").textContent = s.length ? "Ready to send (" + s.length + ")" : "Ready to send";
+  $("trayHint").textContent = s.length ? "These are not on the TV yet. Tap × to leave one out, then tap Sync now."
+    : "Nothing waiting. Photos and videos you add wait here until you tap Sync now.";
+  // Sync now only when something is ready and nothing is still being prepared (it never sends by itself).
+  const busy = !!run, sb = $("syncNow");
+  sb.disabled = syncing || busy || !s.length;
+  sb.textContent = syncing ? "⟳ Sending…" : busy ? "⏳ Preparing — Sync now will be ready when it's done" :
+    s.length ? "⟳ Sync now — send " + s.length + " to the TV" : "⟳ Sync now (nothing to send)";
+  $("tvseen").textContent = data.tvSeen ? "TV last updated " + ago(data.tvSeen) + "." : "";
+  for (const p of s) {
+    const b = document.createElement("div"); b.className = "tile"; b.tabIndex = 0;
+    const img = document.createElement("img"); img.loading = "lazy"; img.alt = p.video ? "Video" : "Photo"; img.src = thumbSrc(p);
+    b.append(img);
+    if (p.video) { const t = document.createElement("span"); t.className = "play"; t.style.right = "auto"; t.style.left = "6px"; t.textContent = "▶ " + mmss(p.dur); b.append(t); }
+    const x = document.createElement("button"); x.className = "x"; x.textContent = "×"; x.setAttribute("aria-label", "Don't send this one");
+    x.onclick = (e) => { e.stopPropagation(); unstage(p); };
+    b.append(x);
+    b.onclick = () => view({ ...p, kind: "staged" });
+    g.append(b);
+  }
+}
+async function unstage(p) {
+  $("viewer").open && $("viewer").close();
+  try {
+    await api("/api/unstage", { method: "POST", body: JSON.stringify({ id: p.id }), headers: { "Content-Type": "application/json" } });
+    remember(p, "gone"); data.staged = data.staged.filter((x) => x.id !== p.id); render(); toast("Left out");
+  } catch (e) { toast("Something went wrong. Please try again."); }
+}
+// Sync now, with a progress bar: sent -> the TV picked it up (it checks every 2 min while on) -> the TV finished.
+// The TV reports both steps to the site (meta/tvseen when it starts, meta/tvsynced when done).
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let syncing = false;
+async function syncNow() {
+  if (syncing || run || !(data.staged || []).length) return;
+  const used = data.capBytes ? data.bytes / data.capBytes : 0;
+  if (used > 0.9 && !confirm("Storage is " + Math.round(used * 100) + "% full (more than 90%).\n\nSending is fine, but to stay under the limit the site will delete the largest photos/videos on the TV and in Trash (largest first) until it is back under 80%.\n\nSend to the TV anyway?")) return;
+  syncing = true; renderTray(); const t0 = Date.now();
+  const box = $("syncProg"); box.hidden = false; box.classList.remove("warn");
+  const set = (pct, text) => { $("syncFill").style.width = pct + "%"; $("syncText").textContent = text; };
+  try {
+    set(8, "Sending…");
+    const r = await api("/api/syncnow", { method: "POST", body: "{}", headers: { "Content-Type": "application/json" } });
+    for (const p of data.staged || []) remember(p, "photo");
+    await refresh();
+    const sent = r.sent ? r.sent + " sent to the TV. " : "";
+    let done = false;
+    for (let i = 0; i < 60 && !done; i++) { // up to 5 minutes
+      const s = Math.round((Date.now() - t0) / 1000);
+      if (!(data.tvSeen > t0)) set(Math.min(45, 15 + s / 4), sent + "Waiting for the TV to pick it up (it checks every 2 minutes)… " + s + " s");
+      else set(Math.min(95, 60 + s / 6), sent + "The TV is downloading…");
+      await sleep(5000);
+      try { data = overlay(await api("/api/list")); render(); } catch (e) { }
+      const ts = data.tvSynced;
+      if (ts && ts.at > t0) {
+        done = true;
+        const bits = [ts.added && ts.added + " added", ts.removed && ts.removed + " removed", ts.failed && ts.failed + " couldn't download"].filter(Boolean);
+        set(100, "TV updated ✓ " + (bits.length ? "(" + bits.join(", ") + ")" : "(already up to date)") + " — " + ts.files + " photos/videos on the TV.");
+      }
+    }
+    if (!done) { box.classList.add("warn"); set(100, sent + "The TV hasn't checked in. It may be off or in standby — it will update when it's switched on."); }
+  } catch (e) { box.classList.add("warn"); set(0, "Couldn't sync. Please try again."); }
+  syncing = false; renderTray();
+}
+const shortDate = (iso) => { const [y, m, d] = iso.split("-").map(Number); return new Date(y, m - 1, d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }); };
+const mmss = (s) => { s = Math.round(s || 0); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
+const daysLeft = (p) => Math.max(0, Math.ceil((p.deleted + data.trashDays * 86400000 - Date.now()) / 86400000));
+
+function view(p) {
+  const gvid = p.kind === "google" && p.video && p.vurl;
+  const asVideo = p.video && (p.sig || gvid); // a just-added video shows its thumbnail until the list catches up
+  const big = { trash: "/timg/", staged: "/simg/" }[p.kind] || "/img/";
+  $("vimg").hidden = !!asVideo; $("vvid").hidden = !asVideo;
+  if (asVideo) { $("vimg").removeAttribute("src"); $("vvid").src = gvid ? p.vurl : big + p.id + "?s=" + p.sig; }
+  else { $("vvid").removeAttribute("src"); $("vimg").src = p.kind === "google" ? p.full : p.localThumb && !p.sig ? p.localThumb : big + p.id + "?s=" + p.sig; }
+  const meta = $("vmeta"); meta.innerHTML = "";
+  meta.append(p.taken ? fmtDate(p.taken) : p.kind === "google" ? "Google Photos album" : "Date unknown");
+  const s = document.createElement("small");
+  s.textContent = p.kind === "google" ? (p.hidden ? "Hidden from the TV, still in the Google album. To delete it: Open in Google Photos → ⋮ → Remove from album (album owner only)." : "From the Google Photos album") : p.kind === "trash" ? daysLeft(p) + " days left in Trash" : p.kind === "staged" ? "Not on the TV yet — waiting for Sync now" + (p.by ? " · added by " + p.by : "") : (p.by ? "Added by " + p.by : "");
+  meta.append(s);
+  viewButtons(p, "main");
+  $("viewer").showModal();
+}
+const onTV = (p) => p.kind === "photo" || (p.kind === "google" && !p.hidden);
+const vedit = (p) => (data.vedits || {})[cropKey(p)] || null;
+const hasEdit = (p) => p.video ? !!vedit(p) : !!(data.crops || {})[cropKey(p)];
+// The viewer's buttons: "main" (Edit / remove / hide / close), "edit" (the editing options), "trim" (trim panel).
+// Edits change only what the TV shows (its own copy); the originals on the site and in Google Photos stay as they are.
+function viewButtons(p, mode) {
+  const btns = $("vbtns"); btns.innerHTML = "";
+  const mk = (label, cls, fn) => { const b = document.createElement("button"); b.className = "btn " + cls; b.textContent = label; b.onclick = fn; btns.append(b); return b; };
+  if (mode === "main") {
+    // Edit: photos/uploaded videos on the TV and in "Ready to send" (crop / trim). Not Google videos.
+    if ((onTV(p) && !(p.kind === "google" && p.video)) || (p.kind === "staged" && p.sig))
+      mk("✎ Edit" + (hasEdit(p) ? " (edited)" : ""), "ok", () => viewButtons(p, "edit"));
+    if (p.kind === "photo") mk("Remove from TV", "danger", () => act("/api/delete", p.id, "Moved to Trash"));
+    if (p.kind === "staged") mk("Don't send", "danger", () => unstage(p));
+    if (p.kind === "google" && p.link) mk("Open in Google Photos ↗", p.hidden ? "ok" : "light", () => window.open(p.link, "_blank", "noopener"));
+    if (p.kind === "google") mk(p.hidden ? "Show on TV again" : "Hide from TV", p.hidden ? "ok" : "danger", () => hideGoogle(p, !p.hidden));
+    if (p.kind === "trash") {
+      mk("Put back on TV", "ok", () => act("/api/restore", p.id, "Back on the TV"));
+      mk("Delete for good", "danger", () => { if (confirm("Delete this photo for good? This can't be undone.")) act("/api/forget", p.id, "Deleted"); });
+    }
+    return;
+  }
+  if (mode === "edit") {
+    if (!p.video) {
+      mk((data.crops || {})[cropKey(p)] ? "✂ Change crop" : "✂ Crop to fit TV", "ok", () => openCrop(p));
+      if (p.kind !== "google") {
+        const turn = (deg) => { if (!(data.crops || {})[p.id] || confirm("Turning the photo removes its crop. Turn it?")) rotatePhoto(p, deg, null); };
+        mk("⟲ Rotate left", "light", () => turn(270));
+        mk("⟳ Rotate right", "light", () => turn(90));
+      }
+    } else {
+      const e = vedit(p) || {};
+      if (p.kind === "photo") mk(e.mute ? "🔇 Sound off — tap for on" : "🔊 Sound on — tap for off", e.mute ? "danger" : "ok", () => saveVedit(p, { mute: !e.mute }, e.mute ? "Sound on" : "Sound off"));
+      mk("✂ Trim", "ok", () => viewButtons(p, "trim"));
+      if (p.kind === "photo") mk("📅 Change date", "light", () => changeDate(p));
+    }
+    if (!p.video && hasEdit(p)) mk("↺ Undo", "light", () => { if (confirm("Show the whole photo on the TV again?")) saveCrop(null, p); });
+    mk("‹ Back", "light", () => viewButtons(p, "main"));
+    return;
+  }
+  // Trim: two sliders; the video jumps to each point. Save cuts the video on this phone and the shorter file
+  // replaces it (on the TV: the old one goes to Trash for 30 days).
+  const v = $("vvid"), dur = isFinite(v.duration) && v.duration > 0 ? v.duration : p.dur || 0;
+  if (!dur) { toast("Wait until the video has loaded, then try again."); return viewButtons(p, "edit"); }
+  const t0 = [0, dur];
+  const box = document.createElement("div"); box.className = "trim";
+  const row = (label, val) => { const l = document.createElement("label"); const s = document.createElement("span"); const r = document.createElement("input");
+    r.type = "range"; r.min = 0; r.max = dur.toFixed(1); r.step = 0.1; r.value = val; l.append(s, r); box.append(l); return [r, s]; };
+  const [rs, ls] = row("Start", t0[0]), [re, le] = row("End", Math.min(dur, t0[1]));
+  const info = document.createElement("p"); box.append(info);
+  const upd = (moved) => {
+    let a = +rs.value, b = +re.value;
+    if (b - a < 1) { if (moved === rs) rs.value = a = Math.max(0, b - 1); else re.value = b = Math.min(dur, a + 1); }
+    const t = (x) => Math.floor(x / 60) + ":" + (x % 60).toFixed(1).padStart(4, "0"); // 0:03.5
+    ls.textContent = "Start " + t(a); le.textContent = "End " + t(b);
+    info.textContent = "Keeps " + t(b - a) + " of " + t(dur) + ". Saving plays the video up to the end point (" + t(b) + "); keep this page open.";
+    if (moved) { v.pause(); v.currentTime = moved === rs ? a : b; }
+  };
+  rs.oninput = () => upd(rs); re.oninput = () => upd(re); upd(null);
+  btns.append(box);
+  let stopAt = null;
+  v.ontimeupdate = () => { if (stopAt !== null && v.currentTime >= stopAt) { v.pause(); stopAt = null; } };
+  mk("▶ Preview", "light", () => { v.currentTime = +rs.value; stopAt = +re.value; v.play().catch(() => {}); });
+  mk("Save trim", "ok", () => {
+    v.pause(); const a = +rs.value, b = +re.value;
+    if (a < 0.2 && b > dur - 0.2) return toast("Move Start or End first.");
+    startAudio(); // keeps the sound in the trimmed video (needs this tap)
+    $("viewer").close(); // a video behind an open window stops getting new pictures: trim on the main page
+    runTrim(p, a, b);
+  });  mk("Cancel", "light", () => { v.pause(); v.ontimeupdate = null; viewButtons(p, "edit"); });
+}
+// Trim with the main progress bar and its Cancel button (like adding photos).
+async function runTrim(p, a, b) {
+  if (run) return toast("Wait until the current upload has finished.");
+  run = { cancelled: false, hooks: new Set() };
+  $("progress").style.display = "block"; $("cancelUp").hidden = false; $("cancelUp").disabled = false; $("pick").disabled = true; renderTray();
+  $("progress").scrollIntoView({ behavior: "smooth", block: "center" });
+  const say = (m) => { $("ptext").textContent = m + " Keep this page open.";
+    const n = m.match(/(Trimming|Sending)… (\d+)%/); if (n) $("barfill").style.width = (n[1] === "Trimming" ? +n[2] * 0.85 : 85 + +n[2] * 0.15) + "%"; };
+  $("barfill").style.width = "0%";
+  try {
+    await trimVideo(p, a, b, say);
+    $("barfill").style.width = "100%";
+    $("ptext").textContent = p.kind === "staged" ? "Trimmed — the shorter video is ready to send." : "Trimmed — the TV gets the shorter video within a few minutes. The original is in Trash for " + data.trashDays + " days.";
+  } catch (e) {
+    console.warn("trim", e);
+    $("ptext").textContent = e.cancelled ? "Trim cancelled." : "Couldn't trim this video on this phone" + (e.message === "no recorder" ? " (it can't record video in the browser)." : ". Please try again.");
+  }
+  run = null; $("cancelUp").hidden = true; $("pick").disabled = false; renderTray();
+  await refresh();
+}
+// Cuts [a, b] seconds out of an uploaded video on this phone (re-recorded at 720p with sound, like new uploads) and
+// sends the shorter file to replace it. The server keeps the date/place/name and moves the old one to Trash.
+async function trimVideo(p, a, b, say) {
+  say("Getting the video…");
+  checkCancel();
+  const r = await fetch((p.kind === "staged" ? "/simg/" : "/img/") + p.id + "?s=" + p.sig);
+  if (!r.ok) throw new Error("fetch " + r.status);
+  const blob = await r.blob();
+  const v = await openVideo(new File([blob], "video", { type: blob.type || "video/mp4" }));
+  try {
+    b = Math.min(b, v.duration);
+    checkCancel();
+    const out = await shrinkVideo(v, (fr) => say("Trimming… " + Math.min(99, Math.round(fr * 100)) + "%"), [a, b]);
+    checkCancel();
+    if (!out || !out.poster) throw new Error("no recorder");
+    let thumb = await draw(out.poster, 360, 360, true, 0.7); // a picture from the start of the kept part
+    if (thumb.size > 40000) thumb = await draw(out.poster, 360, 360, true, 0.45);
+    const MB2 = 2 * 1024 * 1024, head = await out.blob.slice(0, MB2).arrayBuffer(), tail = await out.blob.slice(Math.max(0, out.blob.size - MB2)).arrayBuffer();
+    const sz = new TextEncoder().encode("video:" + out.blob.size + ":"), all = new Uint8Array(sz.length + head.byteLength + tail.byteLength);
+    all.set(sz, 0); all.set(new Uint8Array(head), sz.length); all.set(new Uint8Array(tail), sz.length + head.byteLength);
+    const id = hex(await crypto.subtle.digest("SHA-256", all)).slice(0, 32);
+    const fd = new FormData(); fd.append("id", id); fd.append("thumb", thumb, "t.jpg");
+    await api("/api/vthumb", { method: "POST", body: fd });
+    say("Sending… 0%");
+    const qs = new URLSearchParams({ id, type: out.type, dur: (b - a).toFixed(1), replace: p.id });
+    await apiUpload("/api/video?" + qs, out.blob, out.type, (fr) => say("Sending… " + Math.round(fr * 100) + "%"));
+  } finally { v.pause(); URL.revokeObjectURL(v.src); v.remove(); }
+}
+async function saveVedit(p, change, msg) {
+  const key = cropKey(p);
+  try {
+    const r = await api("/api/vedit", { method: "POST", body: JSON.stringify({ key, ...change }), headers: { "Content-Type": "application/json" } });
+    data.vedits = data.vedits || {};
+    if (r.edit) data.vedits[key] = r.edit; else delete data.vedits[key];
+    $("vvid").ontimeupdate = null; render(); viewButtons(p, "edit"); toast(msg + ". The TV updates within a few minutes.");
+  } catch (e) { toast("Couldn't save. Please try again."); }
+}
+// Correct a video's date taken (when the phone gave the wrong one). The TV shows the new date after its next sync.
+async function changeDate(p) {
+  const save = async (val) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(val || "")) return;
+    try {
+      await api("/api/setdate", { method: "POST", body: JSON.stringify({ id: p.id, taken: val }), headers: { "Content-Type": "application/json" } });
+      p.taken = val; $("viewer").close(); toast("Date changed to " + fmtDate(val)); await refresh();
+    } catch (e) { toast("Couldn't change the date. Please try again."); }
+  };
+  const inp = document.createElement("input"); inp.type = "date"; inp.value = p.taken || ""; inp.max = new Date().toISOString().slice(0, 10);
+  inp.style.cssText = "position:fixed;left:50%;bottom:20px;opacity:0;width:1px;height:1px";
+  $("viewer").append(inp);
+  inp.onchange = () => { save(inp.value); inp.remove(); };
+  inp.onblur = () => setTimeout(() => inp.remove(), 500);
+  try { inp.showPicker(); } catch (e) { inp.remove(); save((prompt("Date taken (YYYY-MM-DD):", p.taken || "") || "").trim()); }
+}
+
+// ---- Crop to fit TV (16:9). Saved on the site as a rectangle; the TV replaces its copy with just that part. ----
+const TV_AR = 16 / 9;
+const cropKey = (p) => p.kind === "google" ? "g:" + p.gid : p.id;
+let crop = null, cdrag = null, cpinch = null;
+const cpts = new Map();
+const cfh = () => crop.fw * crop.dw / TV_AR / crop.dh; // frame height as a fraction of the image height
+function openCrop(p) {
+  const img = $("cimg"), saved = (data.crops || {})[cropKey(p)];
+  crop = null; $("cundo").hidden = !saved;
+  $("crotl").hidden = $("crotr").hidden = p.kind === "google"; // Google album photos can't be replaced from here
+  $("chint").textContent = "Drag the frame to choose what the TV shows. Pinch or use the slider to zoom." + (p.kind === "google" ? "" : " ⟲ ⟳ turn the photo.");
+  img.onload = () => { crop = { p, nw: img.naturalWidth, nh: img.naturalHeight, init: saved }; layoutCrop(true); };
+  img.onerror = () => { toast("Couldn't load the photo."); $("cropDlg").close(); };
+  $("cropDlg").showModal();
+  img.src = $("vimg").src; // the photo the viewer already shows
+}
+function layoutCrop(first) {
+  if (!crop) return;
+  const st = $("cstage"), W = st.clientWidth, H = st.clientHeight, s = Math.min(W / crop.nw, H / crop.nh);
+  crop.dw = crop.nw * s; crop.dh = crop.nh * s; crop.ox = (W - crop.dw) / 2; crop.oy = (H - crop.dh) / 2;
+  Object.assign($("cimg").style, { left: crop.ox + "px", top: crop.oy + "px", width: crop.dw + "px", height: crop.dh + "px" });
+  crop.maxFw = Math.min(1, crop.dh * TV_AR / crop.dw); // widest 16:9 frame that fits
+  if (first) {
+    if (crop.init) { crop.fw = Math.min(crop.maxFw, crop.init[2]); crop.fx = crop.init[0]; crop.fy = crop.init[1]; }
+    else { crop.fw = crop.maxFw; crop.fx = (1 - crop.fw) / 2; crop.fy = (1 - cfh()) / 2; }
+  }
+  crop.fw = Math.min(crop.fw, crop.maxFw);
+  $("czoom").value = Math.round(100 * crop.fw / crop.maxFw);
+  drawFrame();
+}
+function drawFrame() {
+  crop.fx = Math.max(0, Math.min(1 - crop.fw, crop.fx)); crop.fy = Math.max(0, Math.min(1 - cfh(), crop.fy));
+  Object.assign($("cframe").style, { left: crop.ox + crop.fx * crop.dw + "px", top: crop.oy + crop.fy * crop.dh + "px",
+    width: crop.fw * crop.dw + "px", height: crop.fw * crop.dw / TV_AR + "px" });
+}
+function setFw(fw) { // zoom around the frame's centre
+  const cx = crop.fx + crop.fw / 2, cy = crop.fy + cfh() / 2;
+  crop.fw = Math.max(crop.maxFw * 0.25, Math.min(crop.maxFw, fw));
+  crop.fx = cx - crop.fw / 2; crop.fy = cy - cfh() / 2;
+  $("czoom").value = Math.round(100 * crop.fw / crop.maxFw); drawFrame();
+}
+const cdist = () => { const [a, b] = [...cpts.values()]; return Math.hypot(a.x - b.x, a.y - b.y) || 1; };
+$("cstage").addEventListener("pointerdown", (e) => {
+  if (!crop) return; $("cstage").setPointerCapture(e.pointerId); cpts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (cpts.size === 2) { cpinch = { d: cdist(), fw: crop.fw }; cdrag = null; }
+  else cdrag = { x: e.clientX, y: e.clientY, fx: crop.fx, fy: crop.fy };
+});
+$("cstage").addEventListener("pointermove", (e) => {
+  if (!crop || !cpts.has(e.pointerId)) return; cpts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (cpinch && cpts.size === 2) setFw(cpinch.fw * cpinch.d / cdist());
+  else if (cdrag) { crop.fx = cdrag.fx + (e.clientX - cdrag.x) / crop.dw; crop.fy = cdrag.fy + (e.clientY - cdrag.y) / crop.dh; drawFrame(); }
+});
+for (const ev of ["pointerup", "pointercancel"]) $("cstage").addEventListener(ev, (e) => { cpts.delete(e.pointerId); cpinch = null; cdrag = null; });
+$("czoom").oninput = () => { if (crop) setFw(crop.maxFw * $("czoom").value / 100); };
+addEventListener("resize", () => { if (crop && $("cropDlg").open) layoutCrop(false); });
+async function saveCrop(rect, p) {
+  const key = cropKey(p || crop.p);
+  try {
+    await api("/api/crop", { method: "POST", body: JSON.stringify({ key, rect }), headers: { "Content-Type": "application/json" } });
+    data.crops = data.crops || {}; if (rect) data.crops[key] = rect; else delete data.crops[key];
+    if ($("cropDlg").open) $("cropDlg").close(); $("viewer").close(); render();
+    toast(rect ? "Saved. The TV will show it this way within a few minutes." : "Crop removed. The TV will show the whole photo again.");
+  } catch (e) { toast("Couldn't save. Please try again."); }
+}
+
+
+const cropRect = () => [crop.fx, crop.fy, crop.fw, cfh()].map((v) => Math.max(0, Math.min(1, +v.toFixed(4))));
+$("caccept").onclick = () => {
+  if (!crop) return;
+  if (crop.rot) rotatePhoto(crop.p, crop.rot, cropRect()); // turned in the crop screen: save the turned photo + this crop
+  else saveCrop(cropRect());
+};
+$("cundo").onclick = () => { if (crop && confirm("Show the whole photo on the TV again?")) saveCrop(null); };
+$("ccancel").onclick = () => $("cropDlg").close(); // nothing is changed
+// ⟲ / ⟳ in the crop screen: turns the picture shown there; Accept saves the turned photo with the chosen crop.
+function turnInCrop(dir) {
+  if (!crop || crop.busy) return;
+  const img = $("cimg"), c = document.createElement("canvas");
+  c.width = img.naturalHeight; c.height = img.naturalWidth;
+  const g = c.getContext("2d"); g.translate(c.width / 2, c.height / 2); g.rotate(dir * Math.PI / 2);
+  g.drawImage(img, -img.naturalWidth / 2, -img.naturalHeight / 2);
+  crop.busy = true;
+  c.toBlob((blob) => {
+    const p = crop.p, rot = ((crop.rot || 0) + dir * 90 + 360) % 360, old = img.src;
+    img.onload = () => {
+      crop = { p, nw: img.naturalWidth, nh: img.naturalHeight, init: null, rot }; layoutCrop(true);
+      if (old.startsWith("blob:")) URL.revokeObjectURL(old);
+    };
+    img.src = URL.createObjectURL(blob);
+  }, "image/jpeg", 0.9);
+}
+$("crotl").onclick = () => turnInCrop(-1);
+$("crotr").onclick = () => turnInCrop(1);
+
+// Rotate a photo (on the TV or in Ready to send): this phone turns the stored photo and uploads the turned one in
+// its place (same date/name; the old one and its crop are removed). rect = a crop for the turned photo, or null.
+async function rotatePhoto(p, deg, rect) {
+  if (run) return toast("Wait until the current upload has finished.");
+  run = { cancelled: false, hooks: new Set() }; renderTray();
+  if ($("cropDlg").open) $("cropDlg").close(); $("viewer").close();
+  toast("Turning the photo…");
+  try {
+    const src = (p.kind === "staged" ? "/simg/" : "/img/") + p.id + "?s=" + p.sig;
+    const buf = await (await fetch(src)).arrayBuffer();
+    const ex = readExif(buf), bmp = await decodeImage(new Blob([buf], { type: "image/jpeg" }));
+    const w = bmp.width || bmp.naturalWidth, h = bmp.height || bmp.naturalHeight, side = deg % 180 !== 0;
+    const c = document.createElement("canvas"); c.width = side ? h : w; c.height = side ? w : h;
+    const g = c.getContext("2d"); g.translate(c.width / 2, c.height / 2); g.rotate(deg * Math.PI / 180); g.drawImage(bmp, -w / 2, -h / 2);
+    if (bmp.close) bmp.close();
+    const photo = await draw(c, 2560, 2560, false, 0.85);
+    let thumb = await draw(c, 360, 360, true, 0.7);
+    if (thumb.size > 40000) thumb = await draw(c, 360, 360, true, 0.45);
+    const bytes = addExif(new Uint8Array(await photo.arrayBuffer()), p.taken || ex.date || "", ex.lat, ex.lon);
+    const id = hex(await crypto.subtle.digest("SHA-256", bytes)).slice(0, 32);
+    const fd = new FormData();
+    fd.append("id", id); fd.append("taken", p.taken || ex.date || ""); fd.append("by", p.by || ""); fd.append("replace", p.id);
+    fd.append("photo", new Blob([bytes], { type: "image/jpeg" }), "p.jpg"); fd.append("thumb", thumb, "t.jpg");
+    const st = (await api("/api/upload", { method: "POST", body: fd })).status;
+    if (st !== "replaced") throw new Error("upload " + st);
+    if (rect) await api("/api/crop", { method: "POST", body: JSON.stringify({ key: id, rect }), headers: { "Content-Type": "application/json" } });
+    remember(p, "gone");
+    toast(p.kind === "staged" ? "Turned." : "Turned. The TV shows it this way within a few minutes.");
+  } catch (e) { console.warn("rotate", e); toast("Couldn't turn this photo. Please try again."); }
+  run = null; renderTray();
+  await refresh();
+}
+
+async function emptyTrash() {
+  const n = data.trash.length;
+  if (!n || !confirm("Delete all " + n + " item(s) in Trash for good? This can't be undone.")) return;
+  try {
+    await api("/api/emptytrash", { method: "POST", body: "{}", headers: { "Content-Type": "application/json" } });
+    for (const p of data.trash) remember(p, "gone");
+    data.trash = []; render(); toast("Trash emptied");
+    await refresh();
+  } catch (e) { toast("Something went wrong. Please try again."); }
+}
+
+// Refresh: the ⟳ button, or pull down at the top of the page (also in the installed app, which has no reload).
+async function reloadAll() {
+  const b = $("refreshBtn"); b.classList.add("spin");
+  try { loadGoogle.fresh = true; gdata = null; await refresh(); await loadGoogle(); toast("Up to date"); }
+  catch (e) { toast("Couldn't refresh. Check the internet connection."); }
+  b.classList.remove("spin");
+}
+let ptrY = null;
+addEventListener("touchstart", (e) => { ptrY = scrollY <= 0 && !$("viewer").open ? e.touches[0].clientY : null; }, { passive: true });
+addEventListener("touchmove", (e) => {
+  if (ptrY === null) return;
+  const dy = e.touches[0].clientY - ptrY;
+  $("ptr").style.height = dy > 10 ? Math.min(60, dy / 2) + "px" : "0";
+  $("ptr").textContent = dy > 120 ? "↻ Release to refresh" : "↓ Pull to refresh";
+}, { passive: true });
+addEventListener("touchend", () => {
+  if (ptrY === null) return; ptrY = null;
+  const go = parseFloat($("ptr").style.height) >= 60;
+  $("ptr").style.height = "0";
+  if (go) reloadAll();
+});
+
+async function hideGoogle(p, hide) {
+  $("viewer").close();
+  try {
+    await api(hide ? "/api/hide" : "/api/unhide", { method: "POST", body: JSON.stringify({ gid: p.gid }), headers: { "Content-Type": "application/json" } });
+    const g = gdata.photos.find((x) => x.gid === p.gid); if (g) g.hidden = hide;
+    toast(hide ? "Hidden — moved to Trash; the TV will remove it shortly" : "It will be back on the TV shortly"); render();
+  } catch (e) { toast("Something went wrong. Please try again."); }
+}
+async function act(path, id, msg) {
+  $("viewer").close();
+  try {
+    await api(path, { method: "POST", body: JSON.stringify({ id }), headers: { "Content-Type": "application/json" } });
+    const item = data.photos.concat(data.trash).find((p) => p.id === id);
+    if (item) remember(item, path === "/api/delete" ? "trash" : path === "/api/restore" ? "photo" : "gone");
+    toast(msg); await refresh();
+  } catch (e) { toast(e.limit ? "Today's free limit is used up. Please try again tomorrow." : "Something went wrong. Please try again."); }
+}
+
+// ---------- Upload: shrink on the phone to TV size, keep date taken + location ----------
+async function uploadAll(files) {
+  files = [...files].filter((f) => isVideo(f) || f.type.startsWith("image/") || /\.(jpe?g|png|heic|heif|webp)$/i.test(f.name));
+  if (!files.length) return;
+  // Photos go straight in (crop/rotate later with ✎ Edit, if wanted). Videos: choose the part to send first (trim screen), before anything is prepared.
+  const trims = new Map(), vids = files.filter(isVideo);
+  for (const [i, f] of vids.entries()) {
+    const choice = await askTrim(f, i, vids.length);
+    if (choice === "skip") files = files.filter((x) => x !== f); else trims.set(f, choice);
+  }
+  if (!files.length) return;
+  const by = $("by").value.trim(); localStorage.setItem("by", by);  let done = 0, added = 0, dup = 0, failed = 0, tooLong = 0, tooBig = 0, stopped = 0, limited = false, full = false, step = "", cur = 0;
+  run = { cancelled: false, hooks: new Set() };
+  $("cancelUp").hidden = false; $("cancelUp").disabled = false; renderTray();
+  const show =() => { $("progress").style.display = "block"; $("barfill").style.width = Math.min(100, 100 * (done + cur) / files.length) + "%";
+    $("ptext").textContent = done < files.length ? (step || "Uploading " + (done + 1) + " of " + files.length + "…") + " Keep this page open." :
+      [run && run.cancelled && "Cancelled", added && added + " ready to send (tap Sync now)", dup && dup + " already there", stopped && stopped + " not added", tooLong && tooLong + " video(s) longer than 2 minutes skipped", tooBig && tooBig + " video(s) too big skipped", failed && failed + " couldn't be added"].filter(Boolean).join(", ") + "." +
+      (limited ? " Today's free upload limit is reached; please add the rest tomorrow." : ""); };
+  show(); $("pick").disabled = true;
+  // Photos two at a time; then videos one at a time (each is played through once on the phone to shrink it).
+  const queue = files.filter((f) => !isVideo(f)), videos = files.filter(isVideo);
+  const worker = async () => { for (let f; (f = queue.shift());) {
+    if (run.cancelled) { stopped++; done++; show(); continue; }
+    if (limited) { failed++; done++; show(); continue; }
+    try { const r = await uploadOne(f, by); r === "duplicate" ? dup++ : added++; }
+    catch (e) { if (e.cancelled) stopped++; else failed++; if (e.limit) limited = true; if (e.full) full = true; console.warn(f.name, e); }
+    done++; show();
+  } };
+  await Promise.all([worker(), worker()]);
+  for (const [i, f] of videos.entries()) {
+    if (run.cancelled) { stopped++; done++; show(); continue; }
+    const label = "Video " + (i + 1) + " of " + videos.length + ": ";
+    try {
+      const stages = { opening: [0, 0.05], preparing: [0.05, 0.8], uploading: [0.8, 1] }; // share of this video's bar
+      const r = await uploadVideo(f, by, (what, frac) => {
+        const [a, b] = stages[what] || [0, 0]; cur = a + (b - a) * Math.max(0, Math.min(1, frac));
+        step = label + what + (frac >= 0 ? " " + Math.min(99, Math.round(frac * 100)) + "%" : "…"); show();
+      }, trims.get(f) || null);
+      r === "duplicate" ? dup++ : added++;
+    } catch (e) { e.cancelled ? stopped++ : e.tooLong ? tooLong++ : e.tooBig ? tooBig++ : failed++; if (e.limit) limited = true; if (e.full) full = true; console.warn(f.name, e); }
+    step = ""; cur = 0; done++; show();
+  }
+  const wasCancelled = run.cancelled; run = null; $("cancelUp").hidden = true;
+  $("pick").disabled = false; renderTray();
+  if (wasCancelled) toast("Cancelled");
+  else if (full) toast("Storage is full: " + failed + " item(s) weren't added. Remove some photos or videos (and empty Trash), then try again.");
+  else if (failed && !limited) toast(failed + " item(s) couldn't be added. They may be in a format this phone can't open, or too big.");
+  else if (tooLong) toast("Videos can be up to 2 minutes long. Choose a part of up to 2:00 when adding it.");
+  else if (tooBig) toast("Videos can be up to 150 MB. Trim it, or record in 1080p instead of 4K.");
+  await refresh();
+}
+
+async function uploadOne(file, by, rect) {
+  checkCancel();
+  const buf = await file.arrayBuffer();
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", buf));
+  const id = [...hash.slice(0, 16)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  const ex = readExif(buf);
+  const taken = ex.date || dateFromName(file.name);
+  const bmp = await decodeImage(file);
+  // Quality 0.72: clean on a TV from the sofa, ~30 % smaller than 0.85 (about 6,000 photos fit in the free 1 GB).
+  // Browsers scale "quality" differently (iPhone Safari's 0.72 is ~94 elsewhere), so check the real size and
+  // step down until the photo is about 0.1 byte per pixel (~200 KB for a full 1920x1080 frame).
+  let photo;
+  for (const q of [0.72, 0.6, 0.5, 0.42, 0.35]) {
+    // Kept up to 2560 px on the site so "Crop to fit TV" stays sharp (a TV-shaped crop of a portrait needs the width);
+    // the TV itself shrinks every photo to 1920x1080 after downloading, so its storage use doesn't grow.
+    photo = await draw(bmp, 2560, 2560, false, q);
+    const px = Math.min(1, 2560 / (bmp.width || bmp.naturalWidth), 2560 / (bmp.height || bmp.naturalHeight)) ** 2 * (bmp.width || bmp.naturalWidth) * (bmp.height || bmp.naturalHeight);
+    if (photo.size <= Math.max(60000, px * 0.1)) break;
+  }
+  let thumb = await draw(bmp, 360, 360, true, 0.7);
+  if (thumb.size > 40000) thumb = await draw(bmp, 360, 360, true, 0.45);
+  if (bmp.close) bmp.close();
+  const withExif = addExif(new Uint8Array(await photo.arrayBuffer()), taken, ex.lat, ex.lon);
+  const fd = new FormData();
+  fd.append("id", id); fd.append("taken", taken); fd.append("by", by);
+  fd.append("photo", new Blob([withExif], { type: "image/jpeg" }), "p.jpg");
+  fd.append("thumb", thumb, "t.jpg");
+  const status = (await api("/api/upload", { method: "POST", body: fd })).status;
+  if (rect) { // chosen in the crop screen before adding
+    await api("/api/crop", { method: "POST", body: JSON.stringify({ key: id, rect }), headers: { "Content-Type": "application/json" } });
+    data.crops = data.crops || {}; data.crops[id] = rect;
+  }
+  if (status !== "duplicate") { // shows in Ready to send right away, not only when everything picked is done
+    remember({ id, taken, by, added: Date.now(), sig: null, localThumb: URL.createObjectURL(thumb) }, "staged"); data = overlay(data); renderTray();
+  }
+  return status;
+}
+
+// ---------- Videos: up to 2 minutes; shrunk on the phone to 720p (with sound), then uploaded ----------
+// The sound is captured through Web Audio. Phones only allow that after a tap, so the audio engine is started
+// when "Add photos & videos" is tapped (see the pick button) and reused for every video.
+let audioCtx = null;
+function startAudio() {
+  try { const AC = window.AudioContext || window.webkitAudioContext; if (!audioCtx && AC) audioCtx = new AC(); if (audioCtx) audioCtx.resume(); } catch (e) { audioCtx = null; }
+}
+// ---- Cancel (button under the progress bar while adding) ----
+let run = null; // the upload run in progress: { cancelled, hooks }
+const cancelledErr = () => { const e = new Error("cancelled"); e.cancelled = true; return e; };
+const checkCancel = () => { if (run && run.cancelled) throw cancelledErr(); };
+const onCancel = (fn) => { const r = run; if (r) r.hooks.add(fn); return () => { if (r) r.hooks.delete(fn); }; };
+function cancelUpload() {
+  if (!run || run.cancelled) return;
+  run.cancelled = true; $("cancelUp").disabled = true; $("ptext").textContent = "Cancelling…";
+  for (const fn of run.hooks) try { fn(); } catch (e) { }
+}
+const MAX_VIDEO_TRIM_IN = 2048 * 1024 * 1024; // a trimmed video only sends the chosen part
+const MAX_VIDEO_IN = 150 * 1024 * 1024; // largest video a phone may pick (it is shrunk to 10-20 MB before sending)
+// Bitrate so the result is about 18 MB at most: short clips keep 2.5 Mbit/s, a full 2 minutes gets ~1.1 Mbit/s (720p).
+const videoBitrate = (seconds) => Math.round(Math.max(900000, Math.min(2500000, (18 * 1024 * 1024 * 8) / Math.max(1, seconds) - 96000)));
+const isVideo = (f) => f.type.startsWith("video/") || /\.(mp4|mov|m4v|webm|3gp)$/i.test(f.name);
+const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+
+async function uploadVideo(file, by, step, range) {
+  step("opening", -1);
+  // Id from the size + first and last 2 MB (hashing a whole big video would be slow on a phone), + the chosen part.
+  const MB2 = 2 * 1024 * 1024;
+  const head = await file.slice(0, MB2).arrayBuffer(), tail = await file.slice(Math.max(0, file.size - MB2)).arrayBuffer();
+  const sz = new TextEncoder().encode("video:" + file.size + ":" + (range ? range.map((x) => x.toFixed(1)).join("-") + ":" : ""));
+  const all = new Uint8Array(sz.length + head.byteLength + tail.byteLength);
+  all.set(sz, 0); all.set(new Uint8Array(head), sz.length); all.set(new Uint8Array(tail), sz.length + head.byteLength);
+  const id = hex(await crypto.subtle.digest("SHA-256", all)).slice(0, 32);
+  const meta = videoMeta(head, tail);
+  const taken = videoDate(meta, file);
+  // A trimmed video only sends the chosen part, so the picked file may be bigger/longer.
+  if (file.size > (range ? MAX_VIDEO_TRIM_IN : MAX_VIDEO_IN)) { const e = new Error("too big"); e.tooBig = true; throw e; }
+  checkCancel();
+  const v = await openVideo(file);
+  let thumbSent = false;
+  try {
+    checkCancel();
+    const len = range ? Math.min(range[1], v.duration) - range[0] : v.duration;
+    if (len > 120.9) { const e = new Error("too long"); e.tooLong = true; throw e; }
+    let out = null, frame;
+    if (range) { // trimmed: record just that part first; the thumbnail comes from it
+      out = await shrinkVideo(v, (f) => step("preparing", f), range);
+      checkCancel();
+      if (!out || !out.poster) throw new Error("can't trim on this phone");
+      frame = out.poster;
+    } else {
+      await seekTo(v, Math.min(1, v.duration / 2));
+      frame = document.createElement("canvas"); frame.width = v.videoWidth; frame.height = v.videoHeight;
+      frame.getContext("2d").drawImage(v, 0, 0);
+    }
+    let thumb = await draw(frame, 360, 360, true, 0.7);
+    if (thumb.size > 40000) thumb = await draw(frame, 360, 360, true, 0.45);
+    const fd = new FormData(); fd.append("id", id); fd.append("thumb", thumb, "t.jpg");
+    const st = (await api("/api/vthumb", { method: "POST", body: fd })).status;
+    if (st !== "ok") return st; // already on the TV, or brought back from Trash
+    thumbSent = true;
+    checkCancel();
+
+    if (!range) {
+      try { out = await shrinkVideo(v, (f) => step("preparing", f)); } catch (e) { if (e.cancelled) throw e; console.warn("shrink failed", e); }
+      checkCancel();
+      if (!out) out = { blob: file, type: (file.type || "video/mp4").split(";")[0] }; // this phone can't shrink: send as is
+    }
+    if (out.blob.size > 95 * 1024 * 1024) { const e = new Error("too big to send unshrunk"); e.tooBig = true; throw e; }
+    step("uploading", 0);
+    const qs = new URLSearchParams({ id, type: out.type, dur: len.toFixed(1), taken, by,
+      lat: meta.lat === null ? "" : meta.lat.toFixed(5), lon: meta.lon === null ? "" : meta.lon.toFixed(5) });
+    const status = (await apiUpload("/api/video?" + qs, out.blob, out.type, (fr) => step("uploading", fr))).status;
+    if (status !== "duplicate") { remember({ id, taken, by, added: Date.now(), sig: null, video: true, dur: len, localThumb: URL.createObjectURL(thumb) }, "staged"); data = overlay(data); renderTray(); }
+    return status;
+  } catch (e) {
+    // Cancelled/failed after the thumbnail was stored: remove it again (the video itself never got stored).
+    if (thumbSent) api("/api/unstage", { method: "POST", body: JSON.stringify({ id }), headers: { "Content-Type": "application/json" } }).catch(() => {});
+    throw e;
+  } finally { v.pause(); URL.revokeObjectURL(v.src); v.remove(); }
+}
+
+// Trim before uploading: shows the picked video with Start/End sliders. Resolves to null (whole video),
+// [start, end] (seconds), or "skip". Longer than 2 minutes: a part of up to 2:00 must be chosen.
+function askTrim(file, i, n) {
+  return new Promise((done) => {
+    const d = $("trimDlg"), v = $("tvid"), rs = $("tStart"), re = $("tEnd"), url = URL.createObjectURL(file);
+    const t = (x) => Math.floor(x / 60) + ":" + (x % 60).toFixed(1).padStart(4, "0");
+    let dur = 0, stopAt = null, finished = false;
+    const finish = (val) => {
+      if (finished) return; finished = true;
+      v.pause(); v.ontimeupdate = null; d.close(); v.removeAttribute("src"); v.load(); URL.revokeObjectURL(url); done(val);
+    };
+    $("tTitle").textContent = (n > 1 ? "Video " + (i + 1) + " of " + n + ": " : "") + "choose the part to send";
+    $("tInfo").textContent = "Loading…"; $("tAdd").disabled = true;
+    const upd = (moved) => {
+      let a = +rs.value, b = +re.value;
+      if (b - a < 1) { if (moved === rs) rs.value = a = Math.max(0, b - 1); else re.value = b = Math.min(dur, a + 1); }
+      if (b - a > 120) { if (moved === rs) re.value = b = a + 120; else rs.value = a = b - 120; }
+      $("tS").textContent = t(a); $("tE").textContent = t(b);
+      const whole = a < 0.2 && b > dur - 0.2;
+      $("tInfo").textContent = whole ? "The whole video (" + t(dur) + ") will be sent." :
+        "Sends " + t(b - a) + " of " + t(dur) + ". Preparing plays the video up to " + t(b) + "; keep this page open.";
+      if (moved) { v.pause(); stopAt = null; v.currentTime = moved === rs ? a : b; }
+    };
+    rs.oninput = () => upd(rs); re.oninput = () => upd(re);
+    v.ontimeupdate = () => { if (stopAt !== null && v.currentTime >= stopAt) { v.pause(); stopAt = null; } };
+    $("tPrev").onclick = () => { v.currentTime = +rs.value; stopAt = +re.value; v.play().catch(() => {}); };
+    $("tSkip").onclick = () => finish("skip");
+    $("tAdd").onclick = () => { const a = +rs.value, b = +re.value; finish(a < 0.2 && b > dur - 0.2 ? null : [Math.round(a * 10) / 10, Math.round(b * 10) / 10]); };
+    d.oncancel = (e) => { e.preventDefault(); finish("skip"); };
+    d.showModal();
+    v.onloadedmetadata = () => {
+      dur = v.duration;
+      if (!(dur > 0) || !isFinite(dur)) return finish(null); // can't preview here: send it as before
+      rs.max = re.max = dur.toFixed(1); rs.value = 0; re.value = Math.min(dur, 120).toFixed(1);
+      $("tAdd").disabled = false;
+      if (dur > 120.9) $("tTitle").textContent += " (up to 2:00 — this one is " + t(dur) + ")";
+      upd(null);
+    };
+    v.onerror = () => finish(null);
+    v.src = url;
+  });
+}
+async function openVideo(file) {
+  const v = document.createElement("video");
+  v.muted = true; v.playsInline = true; v.preload = "auto";
+  v.setAttribute("muted", ""); v.setAttribute("playsinline", "");
+  // On top of everything (2 px, nearly transparent): a covered video stops getting new pictures in some browsers.
+  v.style.cssText = "position:fixed;left:0;top:0;width:2px;height:2px;opacity:0.01;pointer-events:none;z-index:2147483647";
+  // iPhone only decodes videos that are in the page. While a dialog (the viewer) is open, it goes inside it: a video
+  // covered by a full-screen dialog stops being drawn, which would freeze a trim.
+  (document.querySelector("dialog[open]") || document.body).append(v);
+  v.src = URL.createObjectURL(file);
+  await timed(new Promise((ok, bad) => { v.onloadedmetadata = ok; v.onerror = () => bad(new Error("can't open video")); }), 20000);
+  if (v.readyState < 2) { // iPhones load the picture only once it plays: play a moment, muted, then pause
+    const loaded = new Promise((ok) => { v.onloadeddata = ok; });
+    try { await timed(v.play(), 8000); } catch (e) { }
+    v.pause();
+    if (v.readyState < 2) await timed(loaded, 8000).catch(() => {});
+  }
+  if (!(v.duration > 0) || !v.videoWidth) throw new Error("can't read video");
+  return v;
+}
+const timed = (p, ms) => Promise.race([p, new Promise((ok, bad) => setTimeout(() => bad(new Error("timeout")), ms))]);
+const seekTo = (v, t) => timed(new Promise((ok) => { if (Math.abs(v.currentTime - t) < 0.01) return ok(); v.onseeked = ok; v.currentTime = t; }), 6000).catch(() => {});
+
+// Upload with progress (fetch() can't report upload progress).
+function apiUpload(path, blob, type, onProgress) {
+  return new Promise((ok, bad) => {
+    const x = new XMLHttpRequest();
+    x.open("POST", path); x.setRequestHeader("X-Key", KEY); x.setRequestHeader("Content-Type", type);
+    x.upload.onprogress = (e) => { if (e.lengthComputable) onProgress(e.loaded / e.total); };
+    const off = onCancel(() => x.abort());
+    x.onabort = () => { off(); bad(cancelledErr()); };
+    x.onloadend = () => off();
+    x.onload = () => {
+      if (x.status === 401) { localStorage.removeItem("k"); $("app").hidden = true; $("bad").hidden = false; return bad(new Error("bad key")); }
+      if (x.status === 429) { const e = new Error("daily limit"); e.limit = true; return bad(e); }
+      if (x.status === 507) { const e = new Error("storage full"); e.full = true; return bad(e); }
+      let j = {}; try { j = JSON.parse(x.responseText); } catch (e) { }
+      if (x.status < 200 || x.status >= 300) return bad(new Error(j.error || x.status));
+      ok(j);
+    };
+    x.onerror = () => bad(new Error("network")); x.ontimeout = () => bad(new Error("timeout"));
+    x.send(blob);
+  });
+}
+
+// Plays the video once (muted, off-screen) onto a 720p canvas and records that: smaller file, no sound, plays on any TV.
+async function shrinkVideo(v, progress, range) {
+  const t0 = range ? range[0] : 0, t1 = range ? Math.min(range[1], v.duration) : v.duration, len = Math.max(0.5, t1 - t0);
+  if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) return null;
+  // With sound first (AAC in MP4, or Opus in WebM: both play on the TV), else picture only.
+  const mime = ["video/mp4;codecs=avc1.42E01F,mp4a.40.2", "video/mp4;codecs=avc1,mp4a.40.2", "video/webm;codecs=vp8,opus",
+    "video/mp4;codecs=avc1.42E01F", "video/mp4;codecs=avc1", "video/mp4", "video/webm;codecs=vp8", "video/webm"]
+    .find((t) => MediaRecorder.isTypeSupported(t));
+  if (!mime) return null;
+  const vw = v.videoWidth, vh = v.videoHeight, s = Math.min(1, 1280 / Math.max(vw, vh), 720 / Math.min(vw, vh));
+  const c = document.createElement("canvas"); c.width = Math.round(vw * s / 2) * 2; c.height = Math.round(vh * s / 2) * 2;
+  const g = c.getContext("2d");
+  // A trim never jumps into the video (browser-recorded files often can't do that: the picture freezes): it plays
+  // from the start and only records from t0 on.
+  await seekTo(v, 0);
+  g.drawImage(v, 0, 0, c.width, c.height);
+  let recording = !range || t0 <= 0.05, poster = null;
+  const stream = c.captureStream(24); // 24 fps: smooth on a TV, fewer bits than 30
+  // Sound: the video's audio goes into the recording only (not to the phone's speaker).
+  let audioNode = null;
+  if (/mp4a|opus/.test(mime) && audioCtx && audioCtx.state === "running") {
+    try {
+      v.muted = false; v.removeAttribute("muted"); v.volume = 1;
+      audioNode = audioCtx.createMediaElementSource(v);
+      const dest = audioCtx.createMediaStreamDestination();
+      audioNode.connect(dest);
+      dest.stream.getAudioTracks().forEach((t) => stream.addTrack(t));
+    } catch (e) { console.warn("no sound capture", e); v.muted = true; audioNode = null; }
+  } else v.muted = true;
+  // Constant bitrate where supported, so busy/shaky footage can't overshoot the size target.
+  const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: videoBitrate(len), audioBitsPerSecond: 96000,
+    videoBitrateMode: "constant", bitrateMode: "constant" });
+  const chunks = []; rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+  const stopped = new Promise((ok) => { rec.onstop = ok; });
+  let alive = true, offCancel = () => {}, finish = null;
+  const paint = () => {
+    if (!alive) return;
+    if (range && v.currentTime >= t1 && finish) return finish(); // trimmed: stop at the chosen end
+    g.drawImage(v, 0, 0, c.width, c.height); progress(range ? v.currentTime / t1 : v.currentTime / v.duration);
+    if (!recording && v.currentTime >= t0) { recording = true; rec.start(1000); }
+    if (recording && !poster && v.currentTime >= t0 + 0.3) { poster = document.createElement("canvas"); poster.width = c.width; poster.height = c.height; poster.getContext("2d").drawImage(c, 0, 0); }
+    if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(paint); else requestAnimationFrame(paint);
+  };
+  const resume = () => { if (!document.hidden && alive && v.paused && !v.ended) v.play().catch(() => {}); };
+  document.addEventListener("visibilitychange", resume); // phone screen/app switched: carry on when back
+  try {
+    if (recording) rec.start(1000);
+    // Done when the video ends. Some phones stop a hair before the end and never say "ended": within 0.5 s of the end,
+    // paused or no longer moving counts as done. A real stall (12 s, page open) or taking far longer than the video
+    // itself gives up shrinking, and the original file is sent instead.
+    const ended = new Promise((ok, bad) => {
+      offCancel = onCancel(() => bad(cancelledErr()));
+      finish = ok; v.onended = ok; v.onerror = () => bad(new Error("playback"));
+      let last = -1, still = 0;
+      const dog = setInterval(() => {
+        if (!alive) return clearInterval(dog);
+        if (range && v.currentTime >= t1) { clearInterval(dog); return ok(); } // trimmed: chosen end reached
+        const nearEnd = t1 - v.currentTime < 0.5;
+        if (v.ended || (nearEnd && (v.paused || still >= 2))) { clearInterval(dog); return ok(); }
+        if (v.currentTime !== last) { last = v.currentTime; still = 0; return; }
+        if (document.hidden) return; // phone switched away: wait (the hard limit below still applies)
+        if (++still >= 12) { clearInterval(dog); bad(new Error("stalled")); }
+        else if (v.paused) v.play().catch(() => {});
+      }, 1000);
+      setTimeout(() => {
+        if (!alive) return; clearInterval(dog);
+        t1 - v.currentTime < 2 ? ok() : bad(new Error("too slow"));
+      }, (t1 * 2 + 30) * 1000);
+    });    try { await v.play(); }
+    catch (e) { if (v.muted) throw e; v.muted = true; await v.play(); } // phone refused playback with sound: picture only
+    paint();
+    await ended;
+  } finally {
+    alive = false; offCancel(); document.removeEventListener("visibilitychange", resume);
+    if (rec.state !== "inactive") rec.stop();
+    v.pause();
+    await timed(stopped, 8000).catch(() => {}); // never hang on the recorder's last piece
+    stream.getTracks().forEach((t) => t.stop());
+    if (audioNode) try { audioNode.disconnect(); } catch (e) { }
+  }
+  const type = mime.split(";")[0], blob = new Blob(chunks, { type });
+  return blob.size > 10000 ? { blob, type, poster } : null;
+}
+
+// Which date a video was taken. Phones often hand the page a freshly exported copy whose main ("mvhd") date is the
+// export time, i.e. today, so in order: Apple's creationdate / the "©day" tag (kept on export), a date in the file
+// name, the mvhd date unless it is just "now" while the file itself is older, then the file's modified date.
+function videoDate(meta, file) {
+  const ymd = (d) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  if (meta.tagDate) return meta.tagDate;
+  const fromName = dateFromName(file.name);
+  if (fromName) return fromName;
+  const mod = file.lastModified && file.lastModified > 631152000000 && file.lastModified < Date.now() + 86400000 ? ymd(new Date(file.lastModified)) : "";
+  const today = ymd(new Date());
+  if (meta.date && !(meta.date === today && mod && mod < today)) return meta.date;
+  return mod || meta.date;
+}
+
+// Date taken (MP4/MOV "mvhd" creation time, plus the text date tags) and place (ISO 6709 "+23.4500+091.1800/").
+function videoMeta(...bufs) {
+  const out = { date: "", tagDate: "", lat: null, lon: null };
+  const iso = /((?:19|20)\d\d)-([01]\d)-([0-3]\d)T[0-2]\d:[0-5]\d(?::[0-5]\d)?/g;
+  for (const buf of bufs) {
+    const b = new Uint8Array(buf);
+    if (!out.tagDate) {
+      const s = new TextDecoder("latin1").decode(b);
+      // Prefer the date right after Apple's "com.apple.quicktime.creationdate" key / a "©day" tag; else any such date.
+      const keyAt = Math.max(s.indexOf("creationdate"), s.indexOf("\u00a9day"));
+      let best = null;
+      for (const m of s.matchAll(iso)) {
+        const y = +m[1], ok = y > 1990 && new Date(m[1] + "-" + m[2] + "-" + m[3]).getTime() < Date.now() + 86400000;
+        if (!ok) continue;
+        if (!best || (keyAt >= 0 && m.index > keyAt && (best.index < keyAt || m.index < best.index))) best = m;
+      }
+      if (best) out.tagDate = best[1] + "-" + best[2] + "-" + best[3];
+    }
+    for (let i = 4; !out.date && i < b.length - 24; i++) {
+      if (b[i] !== 0x6d || b[i + 1] !== 0x76 || b[i + 2] !== 0x68 || b[i + 3] !== 0x64) continue; // "mvhd"
+      const dv = new DataView(buf, i + 4), ver = dv.getUint8(0);
+      const secs = ver === 1 ? dv.getUint32(4) * 4294967296 + dv.getUint32(8) : dv.getUint32(4);
+      const d = new Date((secs - 2082844800) * 1000); // seconds since 1904
+      if (d.getFullYear() > 1990 && d.getTime() < Date.now() + 86400000)
+        out.date = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+    }
+    if (out.lat === null) {
+      const m = new TextDecoder("latin1").decode(b).match(/([+-]\d{2}\.\d{2,})([+-]\d{3}\.\d{2,})/);
+      if (m) { const la = parseFloat(m[1]), lo = parseFloat(m[2]); if (Math.abs(la) <= 90 && Math.abs(lo) <= 180 && (la || lo)) { out.lat = la; out.lon = lo; } }
+    }
+  }
+  return out;
+}
+
+async function decodeImage(file) {
+  try { return await createImageBitmap(file, { imageOrientation: "from-image" }); } catch (e) { }
+  return await new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = bad; i.src = URL.createObjectURL(file); });
+}
+
+// Fit inside w x h (or crop to fill it, for thumbnails) and encode as JPEG.
+function draw(src, w, h, crop, q) {
+  const sw = src.width || src.naturalWidth, sh = src.height || src.naturalHeight;
+  const s = crop ? Math.max(w / sw, h / sh) : Math.min(1, w / sw, h / sh);
+  const cw = crop ? w : Math.round(sw * s), ch = crop ? h : Math.round(sh * s);
+  const c = document.createElement("canvas"); c.width = cw; c.height = ch;
+  const g = c.getContext("2d"); g.imageSmoothingQuality = "high";
+  g.drawImage(src, (cw - sw * s) / 2, (ch - sh * s) / 2, sw * s, sh * s);
+  return new Promise((ok, bad) => c.toBlob((b) => b ? ok(b) : bad(new Error("encode")), "image/jpeg", q));
+}
+
+function dateFromName(n) { // e.g. IMG_20240305_..., PXL_20240305..., 2024-03-05 ...
+  const m = n.match(/(20\d{2}|19\d{2})[-_]?(0[1-9]|1[0-2])[-_]?(0[1-9]|[12]\d|3[01])/);
+  return m ? m[1] + "-" + m[2] + "-" + m[3] : "";
+}
+
+// Minimal EXIF reader (JPEG): date taken and GPS.
+function readExif(buf) {
+  const out = { date: "", lat: null, lon: null };
+  try {
+    const v = new DataView(buf);
+    if (v.getUint16(0) !== 0xffd8) return out;
+    let p = 2;
+    while (p + 4 < v.byteLength) {
+      const marker = v.getUint16(p), len = v.getUint16(p + 2);
+      if (marker === 0xffe1 && v.getUint32(p + 4) === 0x45786966) { parseTiff(v, p + 10, out); break; }
+      if ((marker & 0xff00) !== 0xff00 || marker === 0xffda) break;
+      p += 2 + len;
+    }
+  } catch (e) { }
+  return out;
+}
+function parseTiff(v, t, out) {
+  const le = v.getUint16(t) === 0x4949;
+  const u16 = (o) => v.getUint16(t + o, le), u32 = (o) => v.getUint32(t + o, le);
+  const ifd = (o) => { const n = u16(o), m = {}; for (let i = 0; i < n; i++) { const e = o + 2 + i * 12; m[u16(e)] = { type: u16(e + 2), count: u32(e + 4), at: e + 8 }; } return m; };
+  const str = (e) => { const off = e.count > 4 ? u32(e.at) : e.at; let s = ""; for (let i = 0; i < e.count - 1; i++) s += String.fromCharCode(v.getUint8(t + off + i)); return s; };
+  const rats = (e) => { const off = u32(e.at), r = []; for (let i = 0; i < e.count; i++) r.push(u32(off + i * 8) / (u32(off + i * 8 + 4) || 1)); return r; };
+  const ifd0 = ifd(u32(4));
+  let dt = "";
+  if (ifd0[0x8769]) { const ex = ifd(u32(ifd0[0x8769].at)); if (ex[0x9003]) dt = str(ex[0x9003]); }
+  if (!dt && ifd0[0x0132]) dt = str(ifd0[0x0132]);
+  const m = dt.match(/^(\d{4}):(\d{2}):(\d{2})/);
+  if (m && m[1] !== "0000") out.date = m[1] + "-" + m[2] + "-" + m[3];
+  if (ifd0[0x8825]) {
+    const g = ifd(u32(ifd0[0x8825].at));
+    if (g[2] && g[4]) {
+      const dms = (a) => a[0] + a[1] / 60 + a[2] / 3600;
+      out.lat = dms(rats(g[2])) * (g[1] && str(g[1]) === "S" ? -1 : 1);
+      out.lon = dms(rats(g[4])) * (g[3] && str(g[3]) === "W" ? -1 : 1);
+      if (!isFinite(out.lat) || !isFinite(out.lon) || (out.lat === 0 && out.lon === 0)) out.lat = out.lon = null;
+    }
+  }
+}
+
+// Writes a small EXIF block (date taken + GPS) into the resized JPEG, so the TV can show date and place.
+function addExif(jpg, date, lat, lon) {
+  if (!date) return jpg; // no known date: leave the photo undated rather than invent one
+  const hasGps = lat != null, entries0 = 1 + (hasGps ? 1 : 0);
+  const size0 = 2 + 12 * entries0 + 4, exifAt = 8 + size0, exifSize = 2 + 12 + 4, dateAt = exifAt + exifSize;
+  const gpsAt = dateAt + 20, gpsSize = 2 + 12 * 4 + 4, latAt = gpsAt + gpsSize, lonAt = latAt + 24;
+  const total = hasGps ? lonAt + 24 : gpsAt;
+  const b = new ArrayBuffer(total), v = new DataView(b);
+  let o = 0; const w16 = (x) => { v.setUint16(o, x, true); o += 2; }, w32 = (x) => { v.setUint32(o, x, true); o += 4; };
+  const entry = (tag, type, count, val) => { w16(tag); w16(type); w32(count); w32(val); };
+  w16(0x4949); w16(42); w32(8);
+  w16(entries0); entry(0x8769, 4, 1, exifAt); if (hasGps) entry(0x8825, 4, 1, gpsAt); w32(0);
+  w16(1); entry(0x9003, 2, 20, dateAt); w32(0);
+  const d = date.replace(/-/g, ":") + " 12:00:00";
+  for (let i = 0; i < 19; i++) v.setUint8(dateAt + i, d.charCodeAt(i)); v.setUint8(dateAt + 19, 0);
+  if (hasGps) {
+    o = gpsAt;
+    const ref = (c) => c.charCodeAt(0);
+    w16(4);
+    entry(1, 2, 2, ref(lat < 0 ? "S" : "N")); entry(2, 5, 3, latAt);
+    entry(3, 2, 2, ref(lon < 0 ? "W" : "E")); entry(4, 5, 3, lonAt); w32(0);
+    const dms = (x, at) => { x = Math.abs(x); const deg = Math.floor(x), mf = (x - deg) * 60, min = Math.floor(mf), sec = Math.round((mf - min) * 60 * 100);
+      [[deg, 1], [min, 1], [sec, 100]].forEach(([n, dn], i) => { v.setUint32(at + i * 8, n, true); v.setUint32(at + i * 8 + 4, dn, true); }); };
+    dms(lat, latAt); dms(lon, lonAt);
+  }
+  const tiff = new Uint8Array(b), seg = new Uint8Array(4 + 6 + tiff.length);
+  seg.set([0xff, 0xe1, (seg.length - 2) >> 8, (seg.length - 2) & 0xff, 0x45, 0x78, 0x69, 0x66, 0, 0]); seg.set(tiff, 10);
+  let at = 2; // after SOI, and after the JFIF APP0 block if present
+  if (jpg[2] === 0xff && jpg[3] === 0xe0) at = 4 + ((jpg[4] << 8) | jpg[5]);
+  const out = new Uint8Array(jpg.length + seg.length);
+  out.set(jpg.subarray(0, at)); out.set(seg, at); out.set(jpg.subarray(at), at + seg.length);
+  return out;
+}
+
+// ---------- wiring ----------
+$("by").value = localStorage.getItem("by") || "";
+$("pick").onclick = () => { startAudio(); $("file").click(); }; // the tap also unlocks sound capture for videos
+$("viewer").addEventListener("close", () => { if ($("viewer").open) return; // reopened meanwhile: keep the new video
+  $("vvid").ontimeupdate = null; $("vvid").pause(); $("vvid").removeAttribute("src"); $("vvid").load(); });
+$("syncNow").onclick = syncNow;
+$("refreshBtn").onclick = reloadAll;
+$("cancelUp").onclick = cancelUpload;
+$("file").onchange = (e) => { uploadAll(e.target.files); e.target.value = ""; };
+document.querySelectorAll(".tab").forEach((b) => b.onclick = () => { tab = b.dataset.tab; render(); });
+$("vclose").onclick = () => $("viewer").close();
+$("viewer").addEventListener("click", (e) => { if (e.target.classList.contains("pic")) $("viewer").close(); });
+if (!KEY) { $("bad").hidden = false; } else refresh().catch(() => { });
+
+// ---------- install as an app (Android: Install button; iPhone: Share > Add to Home Screen) ----------
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => { });
+const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+if (!standalone && KEY && !localStorage.getItem("installHidden2")) {
+  if (ios) {
+    $("installHow").textContent = "Tap the Share button (square with an arrow), then “Add to Home Screen”.";
+    $("install").hidden = false;
+  } else {
+    // Chrome only offers its install prompt after some use of the page, so show the manual steps until it does.
+    $("installHow").textContent = "Tap the browser menu (⋮) and choose “Install app” or “Add to Home screen”.";
+    $("install").hidden = false;
+    window.addEventListener("beforeinstallprompt", (e) => {
+      e.preventDefault();
+      $("install").hidden = false; $("installBtn").hidden = false;
+      $("installHow").textContent = "Open it like an app, without needing the QR code again.";
+      $("installBtn").onclick = async () => { e.prompt(); const r = await e.userChoice; if (r.outcome === "accepted") $("install").hidden = true; };
+    });
+  }
+}
+window.addEventListener("appinstalled", () => { $("install").hidden = true; });
+$("installX").onclick = () => { $("install").hidden = true; localStorage.setItem("installHidden2", "1"); };
+$("pasteGo").onclick = () => {
+  const k = new URLSearchParams(($("pasteLink").value.split("#")[1] || "")).get("k");
+  if (k) { localStorage.setItem("k", k); location.replace("/#k=" + encodeURIComponent(k)); location.reload(); }
+  else toast("That doesn't look like the family link.");
+};
+</script>
+</body>
+</html>

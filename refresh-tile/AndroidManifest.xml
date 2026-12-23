@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Separate tiny app so "Refresh Launcher" gets its own tile in FLauncher (one tile per app). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="tv.keeper.refresh"
+    android:versionCode="5"
+    android:versionName="1.4">
+
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="28" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+    <application android:label="Refresh Launcher" android:allowBackup="false"
+        android:icon="@drawable/refresh_icon" android:banner="@drawable/refresh_banner">
+        <activity android:name=".Tile"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <!-- Second guardian: re-arms TV Keeper at every wake/boot, even if the firmware force-stopped it. -->
+        <receiver android:name=".Guard" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>
+
+

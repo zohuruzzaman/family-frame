@@ -34,6 +34,9 @@ public class Watch extends AccessibilityService {
         }
         CharSequence cls = e.getClassName();
         if (cls == null || !cls.toString().contains("ScreenSaverActivity")) return;
+        // Tell TV Keeper the firmware's slideshow appeared: if TV Keeper had been keeping the idle timer itself because
+        // the firmware's got stuck, this shows the firmware's timer works again (TV Keeper ignores the ones it started).
+        tellKeeper("tv.keeper.SAVER_SEEN");
         // Close the CVTE slideshow the normal way (Back): that is the only path that re-arms the firmware's idle
         // timer (covering it, or force-stopping it, leaves the timer stuck). Then show / bring back our frame.
         // The firmware re-opens its slideshow once per interval; the frame survives that brief cover.

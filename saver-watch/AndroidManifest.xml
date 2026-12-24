@@ -4,8 +4,8 @@
      Kept apart from TV Keeper so the firmware's standby force-stop of a running frame can never stop TV Keeper. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="tv.keeper.saver"
-    android:versionCode="44"
-    android:versionName="6.7">
+    android:versionCode="45"
+    android:versionName="6.8">
 
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="28" />
     <uses-permission android:name="android.permission.INTERNET" />

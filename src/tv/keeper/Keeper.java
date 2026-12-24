@@ -104,6 +104,23 @@ public class Keeper extends BroadcastReceiver {
             maintain(ctx, goAsync(), false, false);
             return;
         }
+        if (ACTION_SAVER_CHECK.equals(action)) { saverOnly(ctx, goAsync()); return; }
+        if ("tv.keeper.SAVER_TEST".equals(action)) { // test hook: --ei secs N (stuck-mode interval, 0 = normal) --ez stuck true|false
+            sp(ctx).edit().putLong("saverTestMs", intent.getIntExtra("secs", 0) * 1000L)
+                    .putBoolean("saverStuck", intent.getBooleanExtra("stuck", false)).putLong("saverKick", 0).apply();
+            Log.i(TAG, "screensaver test: stuck=" + intent.getBooleanExtra("stuck", false) + " interval=" + intent.getIntExtra("secs", 0) + " s");
+            saverOnly(ctx, goAsync());
+            return;
+        }
+        if ("tv.keeper.SAVER_SEEN".equals(action)) { // the watcher saw the CVTE slideshow
+            android.content.SharedPreferences s = sp(ctx);
+            if (s.getBoolean("saverStuck", false) && System.currentTimeMillis() - s.getLong("saverKick", 0) > 30_000L) {
+                s.edit().putBoolean("saverStuck", false).apply();
+                Log.i(TAG, "CVTE screensaver timer works again by itself: stuck mode off");
+            }
+            exitSoon();
+            return;
+        }
         if ("tv.keeper.JELLYFIN".equals(action)) { // Jellyfin is on screen (from the photo frame's watcher)
             sp(ctx).edit().putLong("jfLast", System.currentTimeMillis()).putBoolean("tsOff", false).apply();
             if (tsFollowsJellyfin(ctx)) ensureTailscale(ctx);
@@ -151,6 +168,7 @@ public class Keeper extends BroadcastReceiver {
             Updater.maybeRun(ctx, true);
         }
         if ("tv.keeper.UPDATE_NOW".equals(action)) Updater.maybeRun(ctx, true);
+        if (Intent.ACTION_BOOT_COMPLETED.equals(action)) sp(ctx).edit().putBoolean("saverStuck", false).apply(); // reboot re-arms the CVTE timer
         boolean start = Intent.ACTION_BOOT_COMPLETED.equals(action)
                 || Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)
                 || "tv.keeper.ARM".equals(action);
@@ -278,6 +296,85 @@ public class Keeper extends BroadcastReceiver {
     static String castOffCmd() {
         return "am force-stop " + AIRPLAY + "; pm disable-user --user 0 " + AIRPLAY + "; ";
     }
+    /**
+     * CVTE idle timer repair (owner 2026-12-23). The firmware's timer (system_server) starts the ad-slideshow service
+     * every screen_saver_time seconds while idle; the watcher swaps the slideshow for the family frame. If the slideshow
+     * app (com.cvte.tv.pictorial) is killed at the wrong moment - seen 20:52 on 2026-12-23: Android dropped it from memory
+     * in the very second the TV woke from standby, so it missed SCREEN_ON - the timer never fires again until reboot.
+     *
+     * Found stuck (any check, incl. 3/5/10 min after a wake): TV awake, home screen on top, nothing playing, no key for
+     * screen_saver_time + 90 s -> "stuck mode": start the slideshow service the way the firmware does (the watcher then
+     * swaps in the frame). In stuck mode TV Keeper keeps the timer itself, as the owner wants: whenever the TV has been
+     * idle on the home screen for screen_saver_time (2 min) with nothing playing, the slideshow is started again; an
+     * alarm is set for the moment that will be due (no polling). Stuck mode ends when the firmware's own slideshow shows
+     * up again (the watcher reports SAVER_SEEN not caused by us) or at boot. Returns the shell command, or null.
+     */
+    static String saverCheck(Context ctx, LocalAdb adb, String top, String sessions) {
+        android.content.SharedPreferences sp = sp(ctx);
+        boolean stuck = sp.getBoolean("saverStuck", false);
+        long saverMs = 120_000L;
+        try {
+            String p = adb.shell("dumpsys power | grep -E 'mWakefulness=|mLastUserActivityTime='; settings get system screen_saver_time", 8000);
+            java.util.regex.Matcher t = java.util.regex.Pattern.compile("(?m)^\\s*(\\d+)\\s*$").matcher(p);
+            if (t.find()) saverMs = Long.parseLong(t.group(1)) * 1000L;
+            if (saverMs <= 0) return null; // screensaver switched off in the TV's settings
+            if (sp.getLong("saverTestMs", 0) > 0) saverMs = sp.getLong("saverTestMs", 0); // test hook (SAVER_TEST)
+            boolean home = top.contains("me.efesser.flauncher") || top.contains("com.cvte.tv.launcher.fall");
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("mLastUserActivityTime=\\d+ \\((\\d+) ms ago\\)").matcher(p);
+            if (!p.contains("mWakefulness=Awake") || !m.find()) { if (stuck) scheduleSaverCheck(ctx, saverMs); return null; }
+            long idle = Long.parseLong(m.group(1));
+            if (!home || sessions.contains("{state=3")) { if (stuck) scheduleSaverCheck(ctx, saverMs); return null; }
+            long now = System.currentTimeMillis(), last = sp.getLong("saverKick", 0);
+            if (!stuck) {
+                if (idle < saverMs + 90_000L) return null;
+                sp.edit().putBoolean("saverStuck", true).apply();
+                Log.i(TAG, "idle " + idle / 1000 + " s on the home screen and no slideshow: CVTE screensaver timer stuck, TV Keeper keeps it now");
+            } else if (idle < saverMs || now - last < saverMs) {
+                // not due yet: check again when 2 min of idle will be reached
+                scheduleSaverCheck(ctx, Math.max(15_000L, Math.max(saverMs - idle, saverMs - (now - last)) + 3_000L));
+                return null;
+            }
+            sp.edit().putLong("saverKick", now).putInt("saverKicks", sp.getInt("saverKicks", 0) + 1).apply();
+            scheduleSaverCheck(ctx, saverMs + 3_000L);
+            Log.i(TAG, "screensaver due (idle " + idle / 1000 + " s): starting the CVTE slideshow");
+            return "cmd deviceidle tempwhitelist -d 60000 com.cvte.tv.pictorial; "
+                    + "am startservice -n com.cvte.tv.pictorial/com.cvte.screensaver.service.ScreenSaverService; ";
+        } catch (Exception e) {
+            Log.w(TAG, "screensaver check failed", e);
+            if (stuck) scheduleSaverCheck(ctx, saverMs);
+            return null;
+        }
+    }
+
+    static final String ACTION_SAVER_CHECK = "tv.keeper.SAVER_CHECK";
+    static void scheduleSaverCheck(Context ctx, long delayMs) {
+        AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
+        PendingIntent p = PendingIntent.getBroadcast(ctx, 60,
+                new Intent(ctx, Keeper.class).setAction(ACTION_SAVER_CHECK), PendingIntent.FLAG_UPDATE_CURRENT);
+        am.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME, SystemClock.elapsedRealtime() + delayMs, p);
+    }
+
+    /** Stuck-mode alarm: only the screensaver check (no album sync / update / re-disable work). */
+    static void saverOnly(final Context ctx, final PendingResult pending) {
+        new Thread(new Runnable() {
+            public void run() {
+                try {
+                    LocalAdb adb = new LocalAdb(ctx);
+                    String st = adb.shell("dumpsys window windows | grep -m1 mCurrentFocus; "
+                            + "dumpsys media_session | grep -E 'package=|state=PlaybackState'", 8000);
+                    String top = st.contains("\n") ? st.substring(0, st.indexOf('\n')) : st;
+                    String cmd = saverCheck(ctx, adb, top, st);
+                    if (cmd != null) adb.shell(cmd, 20000);
+                } catch (Exception e) {
+                    Log.w(TAG, "screensaver check failed", e);
+                    if (sp(ctx).getBoolean("saverStuck", false)) scheduleSaverCheck(ctx, 120_000L);
+                } finally {
+                    pending.finish();
+                    exitSoon();
+                }
+            }
+        }).start();
+    }
     /** True if dumpsys media_session (package= / state= lines) shows pkg playing (state 3). */
     static boolean playing(String sessions, String pkg) {
         String cur = "";
@@ -347,6 +444,10 @@ public class Keeper extends BroadcastReceiver {
                                 sp.edit().putBoolean("castOn", false).apply();
                                 Log.i(TAG, "no casting for 15 min: AirPlay off");
                             }
+                        }
+                        if (cvte(ctx)) {
+                            String saver = saverCheck(ctx, adb, top, st);
+                            if (saver != null) cmd.append(saver);
                         }
                     }
                     if (cmd.length() == 0) return;

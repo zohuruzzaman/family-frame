@@ -38,6 +38,7 @@ Safety rules for these TVs: `TV-SAFETY.md`. This file = how to set up another fa
 2. TV: enable network debugging on the TV (Settings → About → press Build 7×; Developer options → USB/ADB debugging), find its IP, then in the kit folder:
    `powershell -ExecutionPolicy Bypass -File setup-tv.ps1 -Tv 192.168.0.50 -Family rahman -WeatherName Dhaka -WeatherLat 23.81 -WeatherLon 90.41`
    (coordinates: right-click a place in Google Maps). Approve "Allow debugging?" on the TV.
+   It also turns on ad blocking for the whole TV: Android's Private DNS → AdGuard's free ad-blocking DNS (`-NoAdBlock` to skip). App ads fetched from ad servers (e.g. Toffee's video ads) stop; ads inside the video stream itself and channel sponsor logos can't be blocked. If Tailscale is on the TV, also switch off **Use Tailscale DNS** in the Tailscale app (account button → DNS settings), or the ads come back while Tailscale is on — only if Jellyfin reaches the server by its 100.x IP (test Jellyfin after).
 3. Optional, by hand (see `TV-SAFETY.md`): debloat, FLauncher, Key Mapper, SmartTube. Follow its safety rules — never disable `com.cvte.tv.launcher.fall`, `com.stark.store`, or touch `com.cvte.tv.pictorial`.
 
 Notes: all families share your Cloudflare account's 10 GB free R2 space; the 10 GB cap is per site, so with several families either lower `CAP_BYTES` in `worker.js` (e.g. 3 GB each) or accept a small bill above 10 GB total (~$0.015/GB-month).
@@ -58,6 +59,7 @@ Notes: all families share your Cloudflare account's 10 GB free R2 space; the 10 
 | QR leaked / lost | — | `publish.ps1 -Family <name> -NewQrKey` (old link stops; TV unaffected) |
 | Idle time before screensaver | — | `setup-tv.ps1 ... -IdleSeconds 300` |
 | Weather town | — | rerun `setup-tv.ps1` with `-WeatherName/-WeatherLat/-WeatherLon` |
+| Ad blocking off / other blocking DNS | — | `adb shell settings put global private_dns_mode off`, or `setup-tv.ps1 ... -AdBlockDns <hostname>` |
 | Clock/date/weather sizes, caption, slide time, crop rule | `saver-watch\src\tv\keeper\saver\PhotoFrame.java` | bump `versionCode`/`versionName` in `saver-watch\AndroidManifest.xml`, `build.ps1 -Project saver-watch -Out PhotoFrameWatcher.apk`, `adb install -r` |
 | Video volume (TV set to 15 % while a video plays) | `VIDEO_MAX_VOLUME` in `PhotoFrame.java` | same (or publish-tv-apps.ps1) |
 | "Newest first" count (30) | `NEWEST_FIRST` in `PhotoFrame.java` | same |

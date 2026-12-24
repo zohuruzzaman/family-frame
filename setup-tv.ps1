@@ -8,10 +8,14 @@
 # The family's site must exist first (photo-site\publish.ps1 -Family <name> ...).
 # What it does: installs TV Keeper + Photo Frame + Refresh tile, sets the 2-minute screensaver, turns on the watcher,
 # points the frame at the family's Google album + photo site + weather town, and runs a first sync.
+# Ad blocking (skip with -NoAdBlock): Android's Private DNS is set to AdGuard's free ad-blocking DNS ($AdBlockDns),
+# which stops app ads fetched from ad servers (e.g. Toffee's video ads) for the whole TV. No app; undo with
+# adb shell settings put global private_dns_mode off. It can't remove ads that are part of the video stream itself.
 # Not done here (see TV-SAFETY.md): debloat, FLauncher, Key Mapper, SmartTube - do those by hand, carefully.
 param([Parameter(Mandatory = $true)][string]$Tv, [Parameter(Mandatory = $true)][string]$Family,
       [string]$WeatherName = "", [string]$WeatherLat = "", [string]$WeatherLon = "",
-      [int]$IdleSeconds = 120, [string]$Adb = "")
+      [int]$IdleSeconds = 120, [string]$Adb = "",
+      [switch]$NoAdBlock, [string]$AdBlockDns = "dns.adguard-dns.com")
 $ErrorActionPreference = "Continue"
 $root = $PSScriptRoot
 if (-not $Adb) { $Adb = @((Get-Command adb -ErrorAction SilentlyContinue).Source, "$root\tools\platform-tools\adb.exe",
@@ -63,6 +67,27 @@ if ($WeatherLat -and $WeatherLon) {
   $nm = if ($WeatherName) { $WeatherName } else { "Weather" }
   Invoke-TvShell "am broadcast -n tv.keeper.saver/.SyncReceiver -a tv.keeper.saver.WEATHER --es lat $WeatherLat --es lon $WeatherLon --es name '$nm'" | Out-Null
 } else { Write-Warning "No -WeatherLat/-WeatherLon given: weather keeps the app's default town. Rerun with them to change it." }
+
+function Get-TvIp([string]$h) { [regex]::Match(((Invoke-TvShell "ping -c 1 -W 3 $h 2>&1 | head -1") -join ''), '\(([\d.]+)\)').Groups[1].Value }
+if (-not $NoAdBlock) {
+  Write-Host "Ad blocking: Private DNS -> $AdBlockDns ..."
+  $oldMode = (Invoke-TvShell "settings get global private_dns_mode" | Out-String).Trim()
+  $oldHost = (Invoke-TvShell "settings get global private_dns_specifier" | Out-String).Trim()
+  Invoke-TvShell "settings put global private_dns_specifier $AdBlockDns; settings put global private_dns_mode hostname"
+  Start-Sleep 8
+  $ad = Get-TvIp "pubads.g.doubleclick.net"; $ok = Get-TvIp "www.google.com"
+  if (-not $ok) {
+    Write-Warning "  The TV can't look up addresses through $AdBlockDns (network blocks DNS-over-TLS?): ad blocking undone."
+    if ($oldMode -and $oldMode -ne "null") { Invoke-TvShell "settings put global private_dns_mode $oldMode" } else { Invoke-TvShell "settings put global private_dns_mode off" }
+    if ($oldHost -and $oldHost -ne "null") { Invoke-TvShell "settings put global private_dns_specifier $oldHost" }
+  } elseif ($ad -in "0.0.0.0", "127.0.0.1", "") { Write-Host "  works: ad servers blocked, normal sites open." }
+  else { Write-Warning "  set, but an ad server still resolved ($ad). If a VPN (Tailscale) is on, check again when it is off." }
+  if ((Invoke-TvShell "pm list packages com.tailscale.ipn") -match 'tailscale') {
+    Write-Host "  Tailscale is installed: while it is on, it replaces the TV's DNS and the ads come back. To keep them blocked,"
+    Write-Host "  in the Tailscale app on the TV: account button (top right) > DNS settings > switch OFF 'Use Tailscale DNS'."
+    Write-Host "  Only if Jellyfin etc. reach the server by its 100.x IP, not by a MagicDNS name (test Jellyfin after)."
+  }
+}
 
 Invoke-TvShell "am start -n 'tv.keeper/.Keeper`$Arm'" | Out-Null
 Start-Sleep 2
